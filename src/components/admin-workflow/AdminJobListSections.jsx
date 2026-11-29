@@ -46,7 +46,13 @@ export default function AdminJobListSections({
     <div className="space-y-4 sm:space-y-5">
       {sections.map((section) => (
         <section key={section.key} className="min-w-0">
-          <h3 className="mb-2 px-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+          <h3
+            className={`mb-2 px-0.5 text-[11px] font-bold uppercase tracking-wide ${
+              section.key === 'today' || section.key === 'tomorrow' || section.key === 'next_day'
+                ? 'text-red-600'
+                : 'text-slate-500'
+            }`}
+          >
             {section.label}
           </h3>
           <div className={JOB_TABLE_SHELL}>

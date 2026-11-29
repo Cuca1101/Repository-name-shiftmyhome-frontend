@@ -87,6 +87,16 @@ function unassignedNoDriverPartner(q) {
   return !quoteHasAssignedDriver(q) && !quoteHasAssignedPartner(q)
 }
 
+/** Card-paid, unassigned, not in marketplace, starting tomorrow or the day after. */
+export function isAvailableCardJobStartingSoon(q) {
+  if (!quotePassesAvailableJobsStrict(q)) return false
+  if (!quoteIsCardPaid(q) || !unassignedNoDriverPartner(q) || !notInMarketplaceForWarnings(q)) return false
+  const todayYmd = localYmd(new Date())
+  const moveYmd = extractMoveYmd(q.move_date)
+  if (!moveYmd) return false
+  return moveYmd === addDaysYmd(todayYmd, 1) || moveYmd === addDaysYmd(todayYmd, 2)
+}
+
 /**
  * @param {Record<string, unknown>} q
  * @returns {AdminWarningBadge[]}
@@ -97,6 +107,7 @@ export function getAvailableJobWarningBadges(q) {
   const todayYmd = localYmd(new Date())
   const moveYmd = extractMoveYmd(q.move_date)
   const tomorrowYmd = addDaysYmd(todayYmd, 1)
+  const nextDayYmd = addDaysYmd(todayYmd, 2)
   const deadlineMs = quoteMoveDeadlineMs(q)
   const cardPaid = quoteIsCardPaid(q)
   const unassigned = unassignedNoDriverPartner(q)
@@ -121,13 +132,18 @@ export function getAvailableJobWarningBadges(q) {
   if (overdue) out.push({ label: 'Overdue unassigned', tone: 'red' })
   else if (unassignedToday) out.push({ label: 'Unassigned today', tone: 'red' })
 
-  const tomorrowNoDriver =
+  const soonNoDriver =
     moveYmd != null &&
-    moveYmd === tomorrowYmd &&
+    (moveYmd === tomorrowYmd || moveYmd === nextDayYmd) &&
     unassigned &&
     notMkt &&
     cardPaid
-  if (tomorrowNoDriver) out.push({ label: 'Tomorrow — no driver', tone: 'amber' })
+  if (soonNoDriver) {
+    out.push({
+      label: moveYmd === tomorrowYmd ? 'Tomorrow — no driver' : 'Next day — no driver',
+      tone: 'red',
+    })
+  }
 
   return out
 }
@@ -142,6 +158,7 @@ export function availableJobWarningSortTier(q) {
   const todayYmd = localYmd(new Date())
   const moveYmd = extractMoveYmd(q.move_date)
   const tomorrowYmd = addDaysYmd(todayYmd, 1)
+  const nextDayYmd = addDaysYmd(todayYmd, 2)
   const deadlineMs = quoteMoveDeadlineMs(q)
   const cardPaid = quoteIsCardPaid(q)
   const unassigned = unassignedNoDriverPartner(q)
@@ -160,7 +177,15 @@ export function availableJobWarningSortTier(q) {
     moveYmd != null && moveYmd === todayYmd && unassigned && notMkt && cardPaid
   if (unassignedToday) return 1
 
-  if (moveYmd != null && moveYmd === tomorrowYmd && unassigned && notMkt && cardPaid) return 2
+  if (
+    moveYmd != null &&
+    (moveYmd === tomorrowYmd || moveYmd === nextDayYmd) &&
+    unassigned &&
+    notMkt &&
+    cardPaid
+  ) {
+    return 2
+  }
 
   if (cardPaid && unassigned && notMkt) return 3
   return 4

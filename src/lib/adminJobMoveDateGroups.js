@@ -2,11 +2,12 @@
  * Group admin job lists by move date for list-view sections.
  */
 
-/** @typedef {'today'|'tomorrow'|'upcoming'|'past'|'unknown'} MoveDateGroupKey */
+/** @typedef {'today'|'tomorrow'|'next_day'|'upcoming'|'past'|'unknown'} MoveDateGroupKey */
 
 export const MOVE_DATE_GROUP_ORDER = [
   { key: 'today', label: 'Today' },
   { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'next_day', label: 'Next day' },
   { key: 'upcoming', label: 'Upcoming' },
   { key: 'past', label: 'Past / Overdue' },
   { key: 'unknown', label: 'No move date' },
@@ -25,10 +26,13 @@ export function moveDateGroupKey(moveDate) {
   const today = startOfDay(new Date())
   const tomorrow = new Date(today)
   tomorrow.setDate(tomorrow.getDate() + 1)
+  const nextDay = new Date(today)
+  nextDay.setDate(nextDay.getDate() + 2)
   const moveDay = startOfDay(d)
 
   if (moveDay.getTime() === today.getTime()) return 'today'
   if (moveDay.getTime() === tomorrow.getTime()) return 'tomorrow'
+  if (moveDay.getTime() === nextDay.getTime()) return 'next_day'
   if (moveDay.getTime() < today.getTime()) return 'past'
   return 'upcoming'
 }

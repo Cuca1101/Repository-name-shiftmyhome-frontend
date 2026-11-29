@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { fetchQuotesForAdmin, AVAILABLE_JOB_LIST_COLUMNS } from '../lib/data/quotesAdminRepository'
 import { supabase } from '../lib/supabase'
 import { quotePassesAvailableJobsStrict } from '../lib/adminJobListRules'
+import { availableJobWarningSortTier } from '../lib/adminJobWarningBadges'
 import {
   availableJobIdSet,
   findNewAvailableJobIds,
@@ -102,6 +103,19 @@ function compareAvailableJobsSort(a, b, sortKey) {
     default:
       return bookingSortMs(b) - bookingSortMs(a)
   }
+}
+
+/**
+ * Urgent card jobs (overdue / today / tomorrow / next day) always float to the top.
+ * @param {Record<string, unknown>} a
+ * @param {Record<string, unknown>} b
+ * @param {string} sortKey
+ */
+function compareAvailableJobsWithUrgency(a, b, sortKey) {
+  const ta = availableJobWarningSortTier(a)
+  const tb = availableJobWarningSortTier(b)
+  if (ta !== tb) return ta - tb
+  return compareAvailableJobsSort(a, b, sortKey)
 }
 
 export default function AvailableJobsAdmin() {
@@ -323,7 +337,7 @@ export default function AvailableJobsAdmin() {
 
   const sortedRows = useMemo(() => {
     const copy = [...rows]
-    copy.sort((a, b) => compareAvailableJobsSort(a, b, sortKey))
+    copy.sort((a, b) => compareAvailableJobsWithUrgency(a, b, sortKey))
     return copy
   }, [rows, sortKey])
 
