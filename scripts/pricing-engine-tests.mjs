@@ -400,176 +400,92 @@ for (const [name, b] of [
 
 console.log('\n=== Fuel default ===')
 assert(settings.fuelSurchargeEnabled === false, 'fuel surcharge disabled in defaults')
-assert(
-  settings.applyVolumeMultiplierToAccessCharges === false,
-  'volume×access toggle off by default (legacy floor/no-lift behaviour)',
-)
+assert(settings.stairsAccessPerM3PerFloor === 2, 'default stairs access £2/m³/floor')
+assert(settings.liftAccessPerM3PerAddress === 1, 'default lift access £1/m³/address')
 
-console.log('\n=== Volume multiplier on floors / no-lift (optional) ===')
-const stairsAccess = {
-  pickupFloor: 3,
-  deliveryFloor: 0,
-  pickupLift: false,
-  deliveryLift: null,
-  longWalk: false,
-  parking: false,
-  stairsFlights: 0,
-}
-const largeStairsOff = calculateQuote(settings, {
-  serviceType: 'Furniture Delivery',
-  distanceMiles: 1,
-  mapboxRouteDurationSeconds: 360,
-  crewSize: 2,
-  moveDate: '2026-09-18',
-  lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 14.5, weightType: 'large', handlingMultiplier: 1 }],
-  access: stairsAccess,
-  extras: {},
-})
-const largeStairsOn = calculateQuote(
-  { ...settings, applyVolumeMultiplierToAccessCharges: true },
-  {
+console.log('\n=== Volume stairs / lift access (2 m³ verification) ===')
+const load2 = [{ name: 'Load', quantity: 1, volumePerUnitM3: 2, weightType: 'large', handlingMultiplier: 1 }]
+function quoteAccessCase(access) {
+  return calculateQuote(settings, {
     serviceType: 'Furniture Delivery',
     distanceMiles: 1,
     mapboxRouteDurationSeconds: 360,
     crewSize: 2,
     moveDate: '2026-09-18',
-    lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 14.5, weightType: 'large', handlingMultiplier: 1 }],
-    access: stairsAccess,
-    extras: {},
-  },
-)
-assert(largeStairsOff.accessVolumeMultiplier === 1, 'toggle off → access vol mult is 1')
-assert(
-  Math.abs(largeStairsOn.accessVolumeMultiplier - largeStairsOn.volumeMultiplier) < 0.001,
-  'toggle on → access uses same volume band as inventory',
-)
-assert(largeStairsOn.accessTotal > largeStairsOff.accessTotal + 1, 'toggle on raises floor+no-lift on large job')
-const expectedAccessOn = Math.round(largeStairsOff.accessTotal * largeStairsOn.volumeMultiplier * 100) / 100
-approx(largeStairsOn.accessTotal, expectedAccessOn, 0.02, 'access total = unscaled access × volume band')
-
-const smallStairsOff = calculateQuote(settings, {
-  serviceType: 'Furniture Delivery',
-  distanceMiles: 3,
-  mapboxRouteDurationSeconds: 720,
-  crewSize: 2,
-  moveDate: '2026-09-18',
-  lineItems: [{ name: 'Sofa', quantity: 1, volumePerUnitM3: 1.5, weightType: 'large', handlingMultiplier: 1 }],
-  access: { ...stairsAccess, pickupFloor: 2 },
-  extras: {},
-})
-const smallStairsOn = calculateQuote(
-  { ...settings, applyVolumeMultiplierToAccessCharges: true },
-  {
-    serviceType: 'Furniture Delivery',
-    distanceMiles: 3,
-    mapboxRouteDurationSeconds: 720,
-    crewSize: 2,
-    moveDate: '2026-09-18',
-    lineItems: [{ name: 'Sofa', quantity: 1, volumePerUnitM3: 1.5, weightType: 'large', handlingMultiplier: 1 }],
-    access: { ...stairsAccess, pickupFloor: 2 },
-    extras: {},
-  },
-)
-approx(
-  smallStairsOn.accessTotal / Math.max(smallStairsOff.accessTotal, 0.01),
-  smallStairsOn.volumeMultiplier,
-  0.02,
-  'small m³ stairs access scales by same band as inventory',
-)
-assert(
-  smallStairsOn.accessTotal - smallStairsOff.accessTotal < 8,
-  'small m³ stairs uplift stays modest (< £8)',
-)
-assert(
-  largeStairsOn.accessTotal - largeStairsOff.accessTotal >
-    (smallStairsOn.accessTotal - smallStairsOff.accessTotal) * 2,
-  'large load stairs uplift bigger than small job',
-)
-
-console.log('\n=== Stairs access same bands as inventory (lift + no-lift) ===')
-const liftGrowSettings = {
-  ...settings,
-  applyVolumeMultiplierToAccessCharges: true,
-  withLiftAccessPercentOfNoLift: 60,
-  volumeMultiplier8To15M3: 1.3,
-  volumeMultiplier15To20M3: 1.4,
-}
-function quoteAccess(m3, lift) {
-  return calculateQuote(liftGrowSettings, {
-    serviceType: 'Furniture Delivery',
-    distanceMiles: 1,
-    mapboxRouteDurationSeconds: 360,
-    crewSize: 2,
-    moveDate: '2026-09-18',
-    lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: m3, weightType: 'large', handlingMultiplier: 1 }],
-    access: { ...stairsAccess, pickupLift: lift },
+    lineItems: load2,
+    access: {
+      longWalk: false,
+      parking: false,
+      stairsFlights: 0,
+      ...access,
+    },
     extras: {},
   })
 }
-const a8 = quoteAccess(8, false)
-const a16 = quoteAccess(16, false)
-const w8 = quoteAccess(8, true)
-const w16 = quoteAccess(16, true)
-assert(Math.abs(a8.accessVolumeMultiplier - a8.volumeMultiplier) < 0.001, '8 m³ no-lift access mult = volume band')
-assert(Math.abs(a16.accessVolumeMultiplier - 1.4) < 0.001, '16 m³ no-lift access mult = 15–20 band')
-assert(Math.abs(w16.accessTotal - a16.accessTotal * 0.6) < 0.05, 'with-lift = 60% of no-lift at same m³')
-assert(w16.accessTotal > w8.accessTotal, 'with-lift rises when volume band rises')
-assert(a16.accessTotal > a8.accessTotal, 'no-lift rises when volume band rises')
+const bothNoLift = quoteAccessCase({
+  pickupFloor: 3,
+  deliveryFloor: 1,
+  pickupLift: false,
+  deliveryLift: false,
+})
+const bothLift = quoteAccessCase({
+  pickupFloor: 3,
+  deliveryFloor: 1,
+  pickupLift: true,
+  deliveryLift: true,
+})
+const mixStairsLift = quoteAccessCase({
+  pickupFloor: 3,
+  deliveryFloor: 1,
+  pickupLift: false,
+  deliveryLift: true,
+})
+const ground = quoteAccessCase({
+  pickupFloor: 0,
+  deliveryFloor: 0,
+  pickupLift: null,
+  deliveryLift: null,
+})
+approx(bothNoLift.accessTotal, 16, 0.02, '2 m³ · pickup 3 + delivery 1 · both stairs = £16')
+approx(bothLift.accessTotal, 4, 0.02, '2 m³ · both lift = £4')
+approx(mixStairsLift.accessTotal, 14, 0.02, '2 m³ · collection stairs + delivery lift = £14')
+approx(ground.accessTotal, 0, 0.02, 'both ground = £0 access')
+assert(
+  mixStairsLift.accessLines.some((l) => /Collection access — stairs/i.test(l.label)),
+  'labels collection stairs access',
+)
+assert(
+  mixStairsLift.accessLines.some((l) => /Delivery access — lift/i.test(l.label)),
+  'labels delivery lift access',
+)
+assert(bothNoLift.accessVolumeMultiplier === 1, 'access never uses volume-band multiplier')
 
-console.log('\n=== With-lift = % of no-lift stairs stack ===')
-assert(settings.withLiftAccessPercentOfNoLift === 50, 'default with-lift is 50% of no-lift stack')
-const noLift3 = calculateQuote(settings, {
-  serviceType: 'Furniture Delivery',
-  distanceMiles: 1,
-  mapboxRouteDurationSeconds: 360,
-  crewSize: 2,
-  moveDate: '2026-09-18',
-  lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 2, weightType: 'large', handlingMultiplier: 1 }],
-  access: stairsAccess,
-  extras: {},
-})
-const withLift50 = calculateQuote(settings, {
-  serviceType: 'Furniture Delivery',
-  distanceMiles: 1,
-  mapboxRouteDurationSeconds: 360,
-  crewSize: 2,
-  moveDate: '2026-09-18',
-  lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 2, weightType: 'large', handlingMultiplier: 1 }],
-  access: { ...stairsAccess, pickupLift: true },
-  extras: {},
-})
-const withLift40 = calculateQuote(
-  { ...settings, withLiftAccessPercentOfNoLift: 40 },
+const rateBump = calculateQuote(
+  { ...settings, stairsAccessPerM3PerFloor: 3, liftAccessPerM3PerAddress: 2 },
   {
     serviceType: 'Furniture Delivery',
     distanceMiles: 1,
     mapboxRouteDurationSeconds: 360,
     crewSize: 2,
     moveDate: '2026-09-18',
-    lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 2, weightType: 'large', handlingMultiplier: 1 }],
-    access: { ...stairsAccess, pickupLift: true },
+    lineItems: load2,
+    access: {
+      pickupFloor: 3,
+      deliveryFloor: 1,
+      pickupLift: false,
+      deliveryLift: true,
+      longWalk: false,
+      parking: false,
+      stairsFlights: 0,
+    },
     extras: {},
   },
 )
-approx(noLift3.accessTotal, 129, 0.02, '3 floors no-lift = £39+£90')
-approx(withLift50.accessTotal, 64.5, 0.02, 'with lift @ 50% = half of no-lift stairs')
-approx(withLift40.accessTotal, 51.6, 0.02, 'with lift @ 40% of no-lift stairs')
+approx(rateBump.accessTotal, 22, 0.02, 'admin rate change: 2×3×£3 + 2×£2 = £22')
 assert(
-  withLift50.accessLines.some((l) => /50% of no-lift/i.test(l.label)),
-  'breakdown labels with-lift percent',
+  !rateBump.accessLines.some((l) => /Floor\/access|No lift supplement|% of no-lift/i.test(l.label)),
+  'no legacy floor/no-lift lines in breakdown',
 )
-const ground = calculateQuote(settings, {
-  serviceType: 'Furniture Delivery',
-  distanceMiles: 1,
-  mapboxRouteDurationSeconds: 360,
-  crewSize: 2,
-  moveDate: '2026-09-18',
-  lineItems: [{ name: 'Load', quantity: 1, volumePerUnitM3: 2, weightType: 'large', handlingMultiplier: 1 }],
-  access: { pickupFloor: 0, deliveryFloor: 0, pickupLift: null, deliveryLift: null },
-  extras: {},
-})
-assert(ground.accessTotal === 0, 'ground floor still £0 access')
-assert(withLift50.accessTotal > ground.accessTotal, 'etaj + lift is not free like ground')
 
 const {
   applyServicePackageToQuote,
@@ -732,8 +648,8 @@ const mixed = calculateQuote(pianoSettings, {
   extras: {},
 })
 assert(
-  mixed.accessLines.some((l) => /^Floor\/access \(collection\)/i.test(l.label)),
-  'mixed order keeps standard floor charges for ordinary furniture',
+  mixed.accessLines.some((l) => /^Collection access — stairs/i.test(l.label)),
+  'mixed order keeps volume stairs access for ordinary furniture',
 )
 assert(
   mixed.accessLines.some((l) => /Upright piano – specialist handling/i.test(l.label)),

@@ -39,11 +39,13 @@ export function resolveFallbackSpeedMph(settings) {
   return legacy > 0 ? legacy : resolvePricingNumber(settings, 'fallbackSpeedMph')
 }
 
-/** Floor / lift access rates — always from merged admin pricing settings. */
+/** @deprecated Prefer resolveVolumeAccessRates from floorAccess.js */
 export function resolveAccessChargeRates(settings) {
   return {
     perFloorRate: resolvePricingNumber(settings, 'floorChargePerFloor'),
     noLiftFlat: resolvePricingNumber(settings, 'noLiftCharge'),
     yesLiftPerEnd: resolvePricingNumber(settings, 'yesLiftChargePerEnd'),
+    stairsPerM3PerFloor: resolvePricingNumber(settings, 'stairsAccessPerM3PerFloor'),
+    liftPerM3PerAddress: resolvePricingNumber(settings, 'liftAccessPerM3PerAddress'),
   }
 }

@@ -25,11 +25,8 @@ const CORE_PRICING_KEYS = [
   'minimumJobPriceThreeMen',
   'crewStartingPriceOneMan',
   'crewStartingPriceTwoMen',
-  'floorChargePerFloor',
-  'noLiftCharge',
-  'applyVolumeMultiplierToAccessCharges',
-  'withLiftAccessPercentOfNoLift',
-  'yesLiftChargePerEnd',
+  'stairsAccessPerM3PerFloor',
+  'liftAccessPerM3PerAddress',
   'fuelSurchargeEnabled',
   'fuelSurchargePerMile',
   'secondManBaseFee',
@@ -46,7 +43,6 @@ const CORE_PRICING_KEYS = [
   'bankHolidaySurchargePercent',
   'longWalkingDistanceCharge',
   'parkingCharge',
-  'stairsChargePerFlight',
   'heavyItemHandlingCharge',
   'waitingTimePricePerHour',
   'extraHelperPrice',
@@ -75,7 +71,7 @@ export function detectMissingPricingSettingKeys(raw) {
     if (key === 'basePriceByService') {
       return !value || typeof value !== 'object' || !Object.keys(value).length
     }
-    if (key === 'fuelSurchargeEnabled' || key === 'applyVolumeMultiplierToAccessCharges') {
+    if (key === 'fuelSurchargeEnabled') {
       return value === undefined || value === null
     }
     return value === undefined || value === null || value === ''
@@ -160,12 +156,16 @@ export function mergePricingSettingsWithDefaults(raw, opts = {}) {
   merged.basePricePerMan = false
   merged.crewStartingPriceOneMan = Math.max(0, Number(merged.crewStartingPriceOneMan) || 0)
   merged.crewStartingPriceTwoMen = Math.max(0, Number(merged.crewStartingPriceTwoMen) || 0)
-  merged.applyVolumeMultiplierToAccessCharges = Boolean(merged.applyVolumeMultiplierToAccessCharges)
+  merged.applyVolumeMultiplierToAccessCharges = false
   {
-    const pct = Number(merged.withLiftAccessPercentOfNoLift)
-    merged.withLiftAccessPercentOfNoLift = Number.isFinite(pct)
-      ? Math.max(0, Math.min(100, pct))
-      : defaults.withLiftAccessPercentOfNoLift
+    const stairs = Number(merged.stairsAccessPerM3PerFloor)
+    merged.stairsAccessPerM3PerFloor = Number.isFinite(stairs) && stairs >= 0
+      ? stairs
+      : defaults.stairsAccessPerM3PerFloor
+    const lift = Number(merged.liftAccessPerM3PerAddress)
+    merged.liftAccessPerM3PerAddress = Number.isFinite(lift) && lift >= 0
+      ? lift
+      : defaults.liftAccessPerM3PerAddress
   }
 
   const legacyWeekendPct = Number(merged.weekendSurchargePercent)

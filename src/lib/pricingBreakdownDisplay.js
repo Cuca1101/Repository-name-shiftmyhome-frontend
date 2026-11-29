@@ -64,15 +64,18 @@ export function buildStandardPricingDisplayRows(b) {
 
 
 
-  const floorCharges = sumLineAmounts(access, (l) => /^Floor\/access/i.test(l.label))
+  const isVolumeStairsAccess = (l) => /^(Collection|Delivery) access — stairs/i.test(l.label)
+  const isVolumeLiftAccess = (l) => /^(Collection|Delivery) access — lift/i.test(l.label)
+  const isLegacyFloorAccess = (l) => /^Floor\/access/i.test(l.label)
+  const isLegacyLiftAccess = (l) =>
+    /^No lift supplement/i.test(l.label) ||
+    /^Lift access charge/i.test(l.label) ||
+    /^Lift access \(/i.test(l.label)
 
-  const liftCharges = sumLineAmounts(
-
-    access,
-
-    (l) => /^No lift supplement/i.test(l.label) || /^Lift access charge/i.test(l.label),
-
-  )
+  const stairsAccessCharges = sumLineAmounts(access, isVolumeStairsAccess)
+  const liftAccessCharges = sumLineAmounts(access, isVolumeLiftAccess)
+  const floorCharges = sumLineAmounts(access, isLegacyFloorAccess)
+  const liftCharges = sumLineAmounts(access, isLegacyLiftAccess)
 
   const heavyCharges = sumLineAmounts(
     access,
@@ -85,33 +88,24 @@ export function buildStandardPricingDisplayRows(b) {
 
   const specialStairCharges = sumLineAmounts(
     access,
-    (l) => /– stairs$/i.test(l.label) || /- stairs$/i.test(l.label),
+    (l) =>
+      !isVolumeStairsAccess(l) &&
+      (/– stairs$/i.test(l.label) || /- stairs$/i.test(l.label)),
   )
 
   const accessCharges = sumLineAmounts(
-
     access,
-
     (l) =>
-
-      !/^Floor\/access/i.test(l.label) &&
-
-      !/^No lift supplement/i.test(l.label) &&
-
-      !/^Lift access charge/i.test(l.label) &&
-
+      !isVolumeStairsAccess(l) &&
+      !isVolumeLiftAccess(l) &&
+      !isLegacyFloorAccess(l) &&
+      !isLegacyLiftAccess(l) &&
       !/^Heavy item/i.test(l.label) &&
-
       !/^Specialist heavy/i.test(l.label) &&
-
       !/– specialist handling$/i.test(l.label) &&
-
       !/- specialist handling$/i.test(l.label) &&
-
       !/– stairs$/i.test(l.label) &&
-
       !/- stairs$/i.test(l.label),
-
   )
 
 
@@ -215,8 +209,14 @@ export function buildStandardPricingDisplayRows(b) {
     { label: 'Crew Labour', amount: crewLabour },
     { label: 'Fuel Surcharge', amount: fuelSurcharge },
     { label: 'Access Charges', amount: accessCharges },
-    { label: 'Floor Charges', amount: floorCharges },
-    { label: 'No-lift / Lift Charges', amount: liftCharges },
+    {
+      label: 'Stairs access (m³ × floors)',
+      amount: money(stairsAccessCharges + floorCharges),
+    },
+    {
+      label: 'Lift access (m³ per address)',
+      amount: money(liftAccessCharges + liftCharges),
+    },
     { label: 'Heavy Item Charges', amount: heavyCharges },
     ...(specialStairCharges > 0
       ? [{ label: 'Special Stair Charges', amount: specialStairCharges }]

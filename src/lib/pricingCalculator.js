@@ -15,17 +15,16 @@ import {
 } from './crewPricingRules.js'
 import { buildStandardPricingDisplayRows } from './pricingBreakdownDisplay.js'
 import {
+  buildVolumeAccessLinesForAddress,
   effectiveFloorLevelsForPricing,
   floorNeedsLiftQuestion,
-  fullNoLiftStairsAccessAmount,
-  resolveAccessVolumeScale,
-  resolveWithLiftAccessPercentOfNoLift,
+  resolveVolumeAccessRates,
 } from './floorAccess.js'
 import { mergePricingSettingsWithDefaults } from './pricingSettingsMerge.js'
 import { buildPricingDebugDetail } from './pricingDebugDetail.js'
 import { resolveVolumePricingMultiplier } from './volumePricingMultiplier.js'
 import { resolveWeekdayBestPriceDiscount } from './calendarDayPricing.js'
-import { resolveAccessChargeRates, resolveDepositAmountGbp as resolveDepositFromSettings } from './pricingSettingValue.js'
+import { resolveDepositAmountGbp as resolveDepositFromSettings } from './pricingSettingValue.js'
 import { getEffectiveReassemblyItemCount } from './quoteWizardReassembly.js'
 import {
   PACKING_MATERIALS_CATALOG,
@@ -89,10 +88,12 @@ export {
  * @property {number} [thirdManBaseFee]
  * @property {number} [thirdManHourlyRate]
  * @property {number} [crewSurchargePerExtraMember] — legacy fallback for tiered crew fees
- * @property {number} floorChargePerFloor
- * @property {number} noLiftCharge
- * @property {boolean} [applyVolumeMultiplierToAccessCharges] — scale floor + no-lift by same volume bands
- * @property {number} [withLiftAccessPercentOfNoLift] — lift Yes = this % of full no-lift stairs £ (50 = half)
+ * @property {number} stairsAccessPerM3PerFloor — £ per m³ per floor when stairs (no usable lift)
+ * @property {number} liftAccessPerM3PerAddress — £ per m³ once per address when lift is usable
+ * @property {number} [floorChargePerFloor] — legacy; ignored by new access formula
+ * @property {number} [noLiftCharge] — legacy; ignored
+ * @property {boolean} [applyVolumeMultiplierToAccessCharges] — legacy; ignored
+ * @property {number} [withLiftAccessPercentOfNoLift] — legacy; ignored
  * @property {number} longWalkingDistanceCharge
  * @property {number} parkingCharge
  * @property {number} waitingTimePricePerHour
@@ -112,7 +113,7 @@ export {
  * @property {number} reassemblyPricePerItem
  * @property {number} fragilePackingSurcharge
  * @property {number} packingMaterialsFee
- * @property {number} stairsChargePerFlight
+ * @property {number} [stairsChargePerFlight] — legacy; ignored by new access formula
  * @property {number} heavyItemHandlingCharge
  * @property {number} exactArrivalPremiumGbp — fixed fee for exact arrival time option
  * @property {CustomSizeM3} customSizeM3
@@ -120,7 +121,7 @@ export {
  * @property {number} [oneManLabourDiscountPercent] — flat-base: % off labour when 1 man selected (default 20)
  * @property {boolean} [fuelSurchargeEnabled]
  * @property {number} [fuelSurchargePerMile]
- * @property {number} [yesLiftChargePerEnd] — per end when lift explicitly Yes and floor above ground
+ * @property {number} [yesLiftChargePerEnd] — legacy; ignored
  * @property {boolean} [packingMaterialPerItemEnabled]
  * @property {number} [packingMaterialPriceBoxes] — legacy; maps to medium when per-size unset
  * @property {number} [packingMaterialPriceSmallBoxes]
@@ -428,26 +429,18 @@ export function calculateQuote(settings, input) {
     bandLabel: volumeMultiplierBand,
     multiplierSource: volumeMultiplierSource,
   } = resolveVolumePricingMultiplier(s, totalCubicMetres)
-  /** Volume band applies to inventory £; optionally also floors / no-lift when admin toggle is on. */
+  /** Volume band applies to inventory £ only — never to stairs/lift access. */
   const volumePrice = money(baseVolumePrice * volumeMultiplier)
   const volumeScalingAmount = money(volumePrice - baseVolumePrice)
 
   const hasSpecialStairItems = inventoryHasSpecialStairItems(lineItems)
   const specialStairOnlyJob = inventoryHasOnlySpecialStairItems(lineItems)
-  /** Special-stair catalogue items are excluded from volume used for floor/no-lift multipliers. */
-  const standardAccessCubicMetres = hasSpecialStairItems
-    ? sumStandardAccessInventoryVolume(lineItems)
-    : totalCubicMetres
-  const accessBandMultiplier = hasSpecialStairItems
-    ? resolveVolumePricingMultiplier(s, standardAccessCubicMetres).multiplier
-    : volumeMultiplier
-  const accessVolScale = resolveAccessVolumeScale(s, accessBandMultiplier, standardAccessCubicMetres)
-  const applyVolumeMultToAccess = accessVolScale.enabled
-  const accessVolumeMultiplier = accessVolScale.scale
-  const volAccessSuffix =
-    Math.abs(accessVolumeMultiplier - 1) > 0.0005
-      ? ` × vol ×${money(accessVolumeMultiplier)}`
-      : ''
+  const specialStairCubicMetres = hasSpecialStairItems
+    ? money(Math.max(0, totalCubicMetres - sumStandardAccessInventoryVolume(lineItems)))
+    : 0
+  /** Legacy debug fields — access no longer scales by volume band. */
+  const applyVolumeMultToAccess = false
+  const accessVolumeMultiplier = 1
 
   const crewRaw = Number(input.crewSize)
   const selectedCrew =
@@ -503,92 +496,48 @@ export function calculateQuote(settings, input) {
   /** @type {BreakdownLine[]} */
   const accessLines = []
 
-  const { perFloorRate, noLiftFlat, yesLiftPerEnd } = resolveAccessChargeRates(s)
-  const withLiftPercent = resolveWithLiftAccessPercentOfNoLift(s)
+  const { stairsPerM3PerFloor, liftPerM3PerAddress } = resolveVolumeAccessRates(s)
 
   /**
-   * @param {'collection'|'delivery'} sideLabel
-   * @param {number} floors
-   * @param {boolean} needsLift
-   * @param {boolean} liftExplicit
+   * Volume that cannot use the lift at this end (special-stair items without confirmed fit).
    * @param {boolean} liftYes
+   * @param {boolean | null | undefined} liftSuitableForSpecial
    */
-  function pushStairsAccessForEnd(sideLabel, floors, needsLift, liftExplicit, liftYes) {
-    if (floors <= 0) return
-
-    const useWithLiftPercent = needsLift && liftExplicit && liftYes && withLiftPercent > 0
-    if (useWithLiftPercent) {
-      const fullAmt = money(
-        fullNoLiftStairsAccessAmount(floors, perFloorRate, noLiftFlat, accessVolumeMultiplier),
-      )
-      const amt = money(fullAmt * (withLiftPercent / 100))
-      if (amt > 0) {
-        accessLines.push({
-          label: `Lift access (${sideLabel}): ${floors} floor level(s) @ ${withLiftPercent}% of no-lift stairs${volAccessSuffix} = £${amt.toFixed(2)}`,
-          amount: amt,
-        })
-      }
-      return
-    }
-
-    if (perFloorRate > 0) {
-      const amt = money(floors * perFloorRate * accessVolumeMultiplier)
-      if (amt > 0) {
-        accessLines.push({
-          label: `Floor/access (${sideLabel}): ${floors} floor level(s)${volAccessSuffix}`,
-          amount: amt,
-        })
-      }
-    }
-
-    if (needsLift && liftExplicit && !liftYes && noLiftFlat > 0) {
-      const amt = money(floors * noLiftFlat * accessVolumeMultiplier)
-      if (amt > 0) {
-        accessLines.push({
-          label: `No lift supplement (${sideLabel}): £${noLiftFlat.toFixed(2)} × ${floors} floor${floors === 1 ? '' : 's'}${volAccessSuffix} = £${amt.toFixed(2)}`,
-          amount: amt,
-        })
-      }
-    }
-
-    // Legacy: percent 0 → optional flat yes-lift fee (floors already charged above).
-    if (needsLift && liftExplicit && liftYes && withLiftPercent <= 0 && yesLiftPerEnd > 0) {
-      const amt = money(yesLiftPerEnd)
-      if (amt > 0) {
-        accessLines.push({
-          label: `Lift access charge (${sideLabel})`,
-          amount: amt,
-        })
-      }
-    }
+  function nonFittingLiftVolumeM3(liftYes, liftSuitableForSpecial) {
+    if (!liftYes || !hasSpecialStairItems) return 0
+    if (liftSuitableForSpecial === true) return 0
+    return specialStairCubicMetres
   }
 
-  /** Piano-only (etc.): standard floor/no-lift/stairs omitted — special tariff only. */
+  /** Piano-only (etc.): volume access omitted — special tariff lines cover those items. */
   if (!specialStairOnlyJob) {
-    pushStairsAccessForEnd(
-      'collection',
-      pickupFloor,
-      pickupNeedsLiftAccess,
-      pickupLiftExplicit,
-      pickupLift,
-    )
-    pushStairsAccessForEnd(
-      'delivery',
-      deliveryFloor,
-      deliveryNeedsLiftAccess,
-      deliveryLiftExplicit,
-      deliveryLift,
-    )
-
-    if (stairsFlights > 0) {
-      const per = Number(s.stairsChargePerFlight) || 0
-      const stairsAmt = money(stairsFlights * per)
-      if (stairsAmt > 0) {
-        accessLines.push({
-          label: `Stairs (${stairsFlights} flight${stairsFlights === 1 ? '' : 's'})`,
-          amount: stairsAmt,
-        })
-      }
+    for (const line of buildVolumeAccessLinesForAddress({
+      sideLabel: 'collection',
+      floorLevels: pickupFloor,
+      totalM3: totalCubicMetres,
+      nonFittingLiftM3: nonFittingLiftVolumeM3(
+        pickupLift,
+        access.pickupLiftSuitableForSpecialItems,
+      ),
+      liftUsable: Boolean(pickupNeedsLiftAccess && pickupLift),
+      stairsPerM3PerFloor,
+      liftPerM3PerAddress,
+    })) {
+      accessLines.push(line)
+    }
+    for (const line of buildVolumeAccessLinesForAddress({
+      sideLabel: 'delivery',
+      floorLevels: deliveryFloor,
+      totalM3: totalCubicMetres,
+      nonFittingLiftM3: nonFittingLiftVolumeM3(
+        deliveryLift,
+        access.deliveryLiftSuitableForSpecialItems,
+      ),
+      liftUsable: Boolean(deliveryNeedsLiftAccess && deliveryLift),
+      stairsPerM3PerFloor,
+      liftPerM3PerAddress,
+    })) {
+      accessLines.push(line)
     }
   }
 

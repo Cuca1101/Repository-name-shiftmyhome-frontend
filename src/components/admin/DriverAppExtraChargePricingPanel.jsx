@@ -21,10 +21,8 @@ const inputClass =
 const MOBILE_RATE_LABELS = {
   pricePerCubicMetre: 'Price per m³',
   heavyItemHandlingCharge: 'Heavy item (each)',
-  floorChargePerFloor: 'Extra floor (each)',
-  noLiftCharge: 'No lift supplement',
-  yesLiftChargePerEnd: 'Lift access (yes + floors)',
-  stairsChargePerFlight: 'Stairs (per flight)',
+  stairsAccessPerM3PerFloor: 'Stairs access per m³ per floor',
+  liftAccessPerM3PerAddress: 'Lift access per m³ per address',
   longWalkingDistanceCharge: 'Long walking distance',
   parkingCharge: 'Parking / access',
   waitingTimePricePerHour: 'Waiting time (per hour)',
@@ -96,24 +94,24 @@ export default function DriverAppExtraChargePricingPanel({
               onChange={(e) => onMainFieldChange?.('heavyItemHandlingCharge', e.target.value)}
             />
           </Field>
-          <Field label="Extra floor (£ per floor)">
+          <Field label="Stairs access per m³ per floor (£)">
             <input
               type="number"
               step="0.01"
               min="0"
               className={inputClass}
-              value={liveRates.floorChargePerFloor ?? 0}
-              onChange={(e) => onMainFieldChange?.('floorChargePerFloor', e.target.value)}
+              value={liveRates.stairsAccessPerM3PerFloor ?? 2}
+              onChange={(e) => onMainFieldChange?.('stairsAccessPerM3PerFloor', e.target.value)}
             />
           </Field>
-          <Field label="No lift supplement (£)">
+          <Field label="Lift access per m³ per address (£)">
             <input
               type="number"
               step="0.01"
               min="0"
               className={inputClass}
-              value={liveRates.noLiftCharge ?? 0}
-              onChange={(e) => onMainFieldChange?.('noLiftCharge', e.target.value)}
+              value={liveRates.liftAccessPerM3PerAddress ?? 1}
+              onChange={(e) => onMainFieldChange?.('liftAccessPerM3PerAddress', e.target.value)}
             />
           </Field>
           <Field label="Waiting time (£ per hour)">
@@ -124,16 +122,6 @@ export default function DriverAppExtraChargePricingPanel({
               className={inputClass}
               value={liveRates.waitingTimePricePerHour ?? 0}
               onChange={(e) => onMainFieldChange?.('waitingTimePricePerHour', e.target.value)}
-            />
-          </Field>
-          <Field label="Stairs (£ per flight)">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              className={inputClass}
-              value={liveRates.stairsChargePerFlight ?? 0}
-              onChange={(e) => onMainFieldChange?.('stairsChargePerFlight', e.target.value)}
             />
           </Field>
         </div>

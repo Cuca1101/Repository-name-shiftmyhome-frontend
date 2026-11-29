@@ -291,9 +291,10 @@ function categorizePricingLines(lines) {
     if (L.startsWith('base')) base.push(row)
     else if (L.startsWith('distance')) distance.push(row)
     else if (L.startsWith('volume')) volume.push(row)
-    else if (L.includes('no lift')) noLift.push(row)
+    else if (L.includes('no lift') || /access — lift/i.test(L)) noLift.push(row)
     else if (L.includes('heavy item')) heavy.push(row)
-    else if (/floor\/access|long walk|parking|stairs/i.test(row.label)) floorAccess.push(row)
+    else if (/floor\/access|long walk|parking|access — stairs|stairs \(/i.test(row.label))
+      floorAccess.push(row)
     else if (
       /packing|dismantl|reassembl|fragile|materials|waiting|helper|same-day|weekend|bank holiday|surcharge|minimum|discount|best price|promo/i.test(
         L,

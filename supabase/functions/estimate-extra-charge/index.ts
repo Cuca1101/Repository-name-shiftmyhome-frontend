@@ -249,44 +249,37 @@ function operationalHasAny(op: OperationalInput): boolean {
 function calculateOperationalCharges(
   settings: Record<string, unknown>,
   op: OperationalInput,
+  volumeM3 = 0,
 ): { total: number; lines: BreakdownLine[] } {
   const lines: BreakdownLine[] = []
   const floors = Math.max(0, Math.round(Number(op.extra_floors) || 0))
-  const perFloor = Number(settings.floorChargePerFloor) || 0
-  if (floors > 0 && perFloor > 0) {
-    const amt = money(floors * perFloor)
-    lines.push({
-      label: `Extra floors (${floors})`,
-      amount: amt,
-      amount_label: formatGbp(amt),
-    })
-  }
-
+  const m3 = Math.max(0, Number(volumeM3) || 0)
+  const stairsPerM3 = Number(settings.stairsAccessPerM3PerFloor)
+  const liftPerM3 = Number(settings.liftAccessPerM3PerAddress)
+  const stairsRate = Number.isFinite(stairsPerM3) && stairsPerM3 >= 0 ? stairsPerM3 : 2
+  const liftRate = Number.isFinite(liftPerM3) && liftPerM3 >= 0 ? liftPerM3 : 1
   const lift = String(op.lift_available || 'na').toLowerCase()
-  const noLift = Number(settings.noLiftCharge) || 0
-  if (lift === 'no' && floors > 0 && noLift > 0) {
-    const amt = money(floors * noLift)
-    lines.push({
-      label: `No lift supplement: £${noLift.toFixed(2)} × ${floors} floor${floors === 1 ? '' : 's'} = £${amt.toFixed(2)}`,
-      amount: amt,
-      amount_label: formatGbp(amt),
-    })
-  }
-  const yesLift = Number(settings.yesLiftChargePerEnd) || 0
-  if (lift === 'yes' && floors > 0 && yesLift > 0) {
-    const amt = money(yesLift)
-    lines.push({ label: 'Lift access', amount: amt, amount_label: formatGbp(amt) })
-  }
 
-  const stairs = Math.max(0, Math.round(Number(op.stairs_flights) || 0))
-  const stairsRate = Number(settings.stairsChargePerFlight) || 0
-  if (stairs > 0 && stairsRate > 0) {
-    const amt = money(stairs * stairsRate)
-    lines.push({
-      label: `Stairs (${stairs} flight${stairs === 1 ? '' : 's'})`,
-      amount: amt,
-      amount_label: formatGbp(amt),
-    })
+  if (floors > 0 && m3 > 0) {
+    if (lift === 'yes' && liftRate > 0) {
+      const amt = money(m3 * liftRate)
+      if (amt > 0) {
+        lines.push({
+          label: `Access — lift: ${m3.toFixed(2)} m³ × £${liftRate.toFixed(2)} = £${amt.toFixed(2)}`,
+          amount: amt,
+          amount_label: formatGbp(amt),
+        })
+      }
+    } else if (stairsRate > 0) {
+      const amt = money(m3 * floors * stairsRate)
+      if (amt > 0) {
+        lines.push({
+          label: `Access — stairs: ${m3.toFixed(2)} m³ × ${floors} floor${floors === 1 ? '' : 's'} × £${stairsRate.toFixed(2)} = £${amt.toFixed(2)}`,
+          amount: amt,
+          amount_label: formatGbp(amt),
+        })
+      }
+    }
   }
 
   if (op.long_walking_distance) {
@@ -461,7 +454,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const opCalc = calculateOperationalCharges(settings, operational)
+    const opCalc = calculateOperationalCharges(settings, operational, totalM3)
     breakdown.push(...opCalc.lines)
     const estimatedAmount = money(itemsAmount + opCalc.total)
 

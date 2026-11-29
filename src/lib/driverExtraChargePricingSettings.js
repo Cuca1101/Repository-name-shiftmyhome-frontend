@@ -75,8 +75,8 @@ export function getDriverRatesDebugSnapshot(rates) {
   return {
     price_per_m3: rates.pricePerCubicMetre,
     waiting_per_hour: rates.waitingTimePricePerHour,
-    floor_per_floor: rates.floorChargePerFloor,
-    no_lift: rates.noLiftCharge,
+    stairs_per_m3_per_floor: rates.stairsAccessPerM3PerFloor,
+    lift_per_m3_per_address: rates.liftAccessPerM3PerAddress,
   }
 }
 

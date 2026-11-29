@@ -6,10 +6,8 @@
 export const DRIVER_APP_EXTRA_CHARGE_KEYS = [
   'pricePerCubicMetre',
   'heavyItemHandlingCharge',
-  'floorChargePerFloor',
-  'noLiftCharge',
-  'yesLiftChargePerEnd',
-  'stairsChargePerFlight',
+  'stairsAccessPerM3PerFloor',
+  'liftAccessPerM3PerAddress',
   'longWalkingDistanceCharge',
   'parkingCharge',
   'waitingTimePricePerHour',
@@ -27,10 +25,8 @@ export const DRIVER_APP_EXTRA_CHARGE_KEYS = [
 const FALLBACK_DEFAULTS: Record<string, number> = {
   pricePerCubicMetre: 30,
   heavyItemHandlingCharge: 35,
-  floorChargePerFloor: 13,
-  noLiftCharge: 30,
-  yesLiftChargePerEnd: 0,
-  stairsChargePerFlight: 14,
+  stairsAccessPerM3PerFloor: 2,
+  liftAccessPerM3PerAddress: 1,
   longWalkingDistanceCharge: 28,
   parkingCharge: 15,
   waitingTimePricePerHour: 40,
@@ -101,16 +97,17 @@ export function getDriverRatesDebugSnapshot(
   rates: Record<string, number>,
   pricingData?: Record<string, unknown> | null,
 ) {
-  const mainFloor = Number(pricingData?.floorChargePerFloor)
-  const blockFloor = Number(
-    (pricingData?.driverAppExtraCharges as Record<string, unknown> | undefined)?.floorChargePerFloor,
+  const mainStairs = Number(pricingData?.stairsAccessPerM3PerFloor)
+  const blockStairs = Number(
+    (pricingData?.driverAppExtraCharges as Record<string, unknown> | undefined)
+      ?.stairsAccessPerM3PerFloor,
   )
   return {
     price_per_m3: rates.pricePerCubicMetre,
     waiting_per_hour: rates.waitingTimePricePerHour,
-    floor_per_floor: rates.floorChargePerFloor,
-    no_lift: rates.noLiftCharge,
-    main_engine_floor_per_floor: Number.isFinite(mainFloor) ? mainFloor : null,
-    driver_block_floor_per_floor: Number.isFinite(blockFloor) ? blockFloor : null,
+    stairs_per_m3_per_floor: rates.stairsAccessPerM3PerFloor,
+    lift_per_m3_per_address: rates.liftAccessPerM3PerAddress,
+    main_engine_stairs_per_m3_per_floor: Number.isFinite(mainStairs) ? mainStairs : null,
+    driver_block_stairs_per_m3_per_floor: Number.isFinite(blockStairs) ? blockStairs : null,
   }
 }

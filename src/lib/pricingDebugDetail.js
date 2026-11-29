@@ -9,14 +9,7 @@ import {
   resolveCrewLabourDistanceRates,
   resolveTravelHoursForCrewLabour,
 } from './crewPricingRules.js'
-import {
-  effectiveFloorLevelsForPricing,
-  floorNeedsLiftQuestion,
-  fullNoLiftStairsAccessAmount,
-  resolveAccessVolumeScale,
-  resolveWithLiftAccessPercentOfNoLift,
-} from './floorAccess.js'
-import { resolveAccessChargeRates } from './pricingSettingValue.js'
+import { resolveVolumeAccessRates } from './floorAccess.js'
 
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100
 
@@ -95,21 +88,7 @@ export function buildPricingDebugDetail(breakdown, ctx) {
     }
   }
 
-  const access = ctx.accessInput || {}
-  const pickupFloor = effectiveFloorLevelsForPricing(access.pickupFloor)
-  const deliveryFloor = effectiveFloorLevelsForPricing(access.deliveryFloor)
-  const pickupNeedsLiftAccess = floorNeedsLiftQuestion(access.pickupFloor)
-  const deliveryNeedsLiftAccess = floorNeedsLiftQuestion(access.deliveryFloor)
-  const { perFloorRate: perFloor, noLiftFlat, yesLiftPerEnd } = resolveAccessChargeRates(s)
-  const accessVolScale = resolveAccessVolumeScale(
-    s,
-    Number(breakdown.volumeMultiplier) || 1,
-    Number(breakdown.totalCubicMetres) || 0,
-  )
-  const accessVolMult = accessVolScale.scale
-  const accessVolNote =
-    Math.abs(accessVolMult - 1) > 0.0005 ? ` × vol ×${money(accessVolMult)}` : ''
-  const withLiftPercent = resolveWithLiftAccessPercentOfNoLift(s)
+  const { stairsPerM3PerFloor, liftPerM3PerAddress } = resolveVolumeAccessRates(s)
 
   /** @type {object[]} */
   const accessChargeDetail = []
@@ -125,72 +104,43 @@ export function buildPricingDebugDetail(breakdown, ctx) {
     })
   }
 
-  const pickupLiftExplicit = access.pickupLift !== undefined && access.pickupLift !== null
-  const deliveryLiftExplicit = access.deliveryLift !== undefined && access.deliveryLift !== null
-  const pickupLift = pickupLiftExplicit ? Boolean(access.pickupLift) : Boolean(access.hasLift)
-  const deliveryLift = deliveryLiftExplicit ? Boolean(access.deliveryLift) : Boolean(access.hasLift)
-
-  function pushStairsDebug(side, floors, needsLift, liftExplicit, liftYes) {
-    if (floors <= 0) return
-    if (needsLift && liftExplicit && liftYes && withLiftPercent > 0) {
-      const fullAmt = fullNoLiftStairsAccessAmount(floors, perFloor, noLiftFlat, accessVolMult)
-      const amt = fullAmt * (withLiftPercent / 100)
+  for (const line of breakdown.accessLines || []) {
+    if (/^(Collection|Delivery) access — stairs/i.test(line.label)) {
+      pushAccess(
+        'stairs',
+        /^Delivery/i.test(line.label) ? 'delivery' : 'collection',
+        `${line.label} (stairs £${stairsPerM3PerFloor.toFixed(2)}/m³/floor)`,
+        line.amount,
+      )
+      continue
+    }
+    if (/^(Collection|Delivery) access — lift/i.test(line.label)) {
       pushAccess(
         'lift',
-        side,
-        `${floors} floor level(s) @ ${withLiftPercent}% of no-lift stairs (per job)${accessVolNote}`,
-        amt,
+        /^Delivery/i.test(line.label) ? 'delivery' : 'collection',
+        `${line.label} (lift £${liftPerM3PerAddress.toFixed(2)}/m³/address)`,
+        line.amount,
       )
-      return
+      continue
     }
-    if (perFloor > 0) {
-      pushAccess(
-        'floor',
-        side,
-        `${floors} floor level(s) × £${perFloor.toFixed(2)} per floor (per job, not × crew)${accessVolNote}`,
-        floors * perFloor * accessVolMult,
-      )
-    }
-    if (needsLift && liftExplicit && !liftYes && noLiftFlat > 0) {
-      pushAccess(
-        'no_lift',
-        side,
-        `£${noLiftFlat.toFixed(2)} × ${floors} floor${floors === 1 ? '' : 's'} (per job, not × crew)${accessVolNote}`,
-        floors * noLiftFlat * accessVolMult,
-      )
-    }
-    if (needsLift && liftExplicit && liftYes && withLiftPercent <= 0 && yesLiftPerEnd > 0) {
-      pushAccess('lift', side, 'Lift Yes (per end, per job) — legacy flat', yesLiftPerEnd)
-    }
-  }
-
-  pushStairsDebug('pickup', pickupFloor, pickupNeedsLiftAccess, pickupLiftExplicit, pickupLift)
-  pushStairsDebug('delivery', deliveryFloor, deliveryNeedsLiftAccess, deliveryLiftExplicit, deliveryLift)
-
-  if (access.longWalk && Number(s.longWalkingDistanceCharge) > 0) {
-    pushAccess('long_walk', 'job', 'Long walking distance selected', Number(s.longWalkingDistanceCharge))
-  }
-  if (access.parking && Number(s.parkingCharge) > 0) {
-    pushAccess('parking', 'job', 'Parking / access difficulty', Number(s.parkingCharge))
-  }
-  const stairs = Math.max(0, Number(access.stairsFlights) || 0)
-  if (stairs > 0 && Number(s.stairsChargePerFlight) > 0) {
-    pushAccess(
-      'stairs',
-      'job',
-      `${stairs} flight(s) × £${Number(s.stairsChargePerFlight).toFixed(2)}`,
-      stairs * Number(s.stairsChargePerFlight),
-    )
-  }
-  for (const line of breakdown.accessLines || []) {
     if (
       /^Specialist heavy handling/i.test(line.label) ||
       /– specialist handling$/i.test(line.label) ||
-      /– stairs$/i.test(line.label)
+      (/– stairs$/i.test(line.label) && !/access — stairs/i.test(line.label))
     ) {
       const type = /– stairs$/i.test(line.label) ? 'special_stairs' : 'heavy'
       pushAccess(type, 'job', line.label, line.amount)
+      continue
     }
+    if (/long walking/i.test(line.label)) {
+      pushAccess('long_walk', 'job', line.label, line.amount)
+      continue
+    }
+    if (/parking/i.test(line.label)) {
+      pushAccess('parking', 'job', line.label, line.amount)
+      continue
+    }
+    pushAccess('other', 'job', line.label, line.amount)
   }
 
   const extras = ctx.extrasInput || {}

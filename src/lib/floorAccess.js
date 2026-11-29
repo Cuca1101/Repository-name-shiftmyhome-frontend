@@ -36,9 +36,10 @@ export function formatAccessLiftLabel(floor, lift) {
   return lift === true ? 'Yes' : 'No'
 }
 
+const money = (n) => Math.round(Number(n) * 100) / 100
+
 /**
- * With-lift access as % of the full no-lift stairs stack (floor + no-lift rates).
- * Default 50. Set 40 for 40%. Set 0 to use legacy floors-only (+ optional yes-lift £).
+ * @deprecated Old with-lift % model — kept for historical imports only; new engine ignores it.
  * @param {Record<string, unknown>|null|undefined} settings
  */
 export function resolveWithLiftAccessPercentOfNoLift(settings) {
@@ -50,23 +51,19 @@ export function resolveWithLiftAccessPercentOfNoLift(settings) {
 }
 
 /**
- * Scale factor for floor / no-lift / with-lift stairs when volume×access is on.
- * Uses the same volume-band multiplier as inventory £ (0–3 / 3–8 / … / 30+).
- *
- * @param {Record<string, unknown>|null|undefined} settings
- * @param {number} volumeMultiplier — inventory volume-band multiplier
- * @param {number} [_totalCubicMetres] — unused; kept for call-site compatibility
- * @returns {{ scale: number, bandMult: number, m3Factor: number, referenceM3: number, enabled: boolean }}
+ * @deprecated Volume×access toggle removed — new stairs/lift rates use raw m³ only.
+ * @param {Record<string, unknown>|null|undefined} _settings
+ * @param {number} volumeMultiplier
+ * @param {number} [_totalCubicMetres]
  */
-export function resolveAccessVolumeScale(settings, volumeMultiplier, _totalCubicMetres) {
-  const enabled = Boolean(settings?.applyVolumeMultiplierToAccessCharges)
+export function resolveAccessVolumeScale(_settings, volumeMultiplier, _totalCubicMetres) {
   const band =
     Number.isFinite(Number(volumeMultiplier)) && Number(volumeMultiplier) > 0
       ? Number(volumeMultiplier)
       : 1
   return {
-    enabled,
-    scale: enabled ? band : 1,
+    enabled: false,
+    scale: 1,
     bandMult: band,
     m3Factor: 1,
     referenceM3: 0,
@@ -74,11 +71,7 @@ export function resolveAccessVolumeScale(settings, volumeMultiplier, _totalCubic
 }
 
 /**
- * Full no-lift stairs £ for one end (before with-lift %).
- * @param {number} floorLevels
- * @param {number} perFloorRate
- * @param {number} noLiftFlat
- * @param {number} [accessVolumeMultiplier=1]
+ * @deprecated Old floor+no-lift stack — unused by the new volume access formula.
  */
 export function fullNoLiftStairsAccessAmount(
   floorLevels,
@@ -92,6 +85,98 @@ export function fullNoLiftStairsAccessAmount(
   const vol = Number(accessVolumeMultiplier)
   const mult = Number.isFinite(vol) && vol > 0 ? vol : 1
   return floors * (perFloor + noLift) * mult
+}
+
+/**
+ * Admin rates for volume-based stairs / lift access.
+ * @param {Record<string, unknown>|null|undefined} settings
+ */
+export function resolveVolumeAccessRates(settings) {
+  const stairsRaw = Number(settings?.stairsAccessPerM3PerFloor)
+  const liftRaw = Number(settings?.liftAccessPerM3PerAddress)
+  return {
+    stairsPerM3PerFloor: Number.isFinite(stairsRaw) && stairsRaw >= 0 ? stairsRaw : 2,
+    liftPerM3PerAddress: Number.isFinite(liftRaw) && liftRaw >= 0 ? liftRaw : 1,
+  }
+}
+
+/**
+ * Split inventory m³ for one address into stairs vs lift volumes.
+ * Ground floor → both 0. No usable lift → all stairs. Usable lift → non-fitting m³ on stairs, rest on lift.
+ *
+ * @param {{
+ *   floorLevels: number,
+ *   totalM3: number,
+ *   nonFittingLiftM3?: number,
+ *   liftUsable: boolean,
+ * }} params
+ */
+export function splitAccessVolumesForAddress({
+  floorLevels,
+  totalM3,
+  nonFittingLiftM3 = 0,
+  liftUsable,
+}) {
+  const floors = Math.max(0, Number(floorLevels) || 0)
+  const total = Math.max(0, Number(totalM3) || 0)
+  if (floors <= 0 || total <= 0) {
+    return { stairsM3: 0, liftM3: 0, floors: 0 }
+  }
+  if (!liftUsable) {
+    return { stairsM3: money(total), liftM3: 0, floors }
+  }
+  const stairsM3 = money(Math.min(total, Math.max(0, Number(nonFittingLiftM3) || 0)))
+  const liftM3 = money(Math.max(0, total - stairsM3))
+  return { stairsM3, liftM3, floors }
+}
+
+/**
+ * Build priced access lines for one address (collection or delivery).
+ * @param {{
+ *   sideLabel: 'collection' | 'delivery',
+ *   floorLevels: number,
+ *   totalM3: number,
+ *   nonFittingLiftM3?: number,
+ *   liftUsable: boolean,
+ *   stairsPerM3PerFloor: number,
+ *   liftPerM3PerAddress: number,
+ * }} params
+ * @returns {{ label: string, amount: number }[]}
+ */
+export function buildVolumeAccessLinesForAddress(params) {
+  const {
+    sideLabel,
+    stairsPerM3PerFloor,
+    liftPerM3PerAddress,
+  } = params
+  const { stairsM3, liftM3, floors } = splitAccessVolumesForAddress(params)
+  /** @type {{ label: string, amount: number }[]} */
+  const lines = []
+  const stairsRate = Math.max(0, Number(stairsPerM3PerFloor) || 0)
+  const liftRate = Math.max(0, Number(liftPerM3PerAddress) || 0)
+  const sideTitle = sideLabel === 'delivery' ? 'Delivery' : 'Collection'
+
+  if (stairsM3 > 0 && floors > 0 && stairsRate > 0) {
+    const amount = money(stairsM3 * floors * stairsRate)
+    if (amount > 0) {
+      lines.push({
+        label: `${sideTitle} access — stairs: ${stairsM3.toFixed(2)} m³ × ${floors} floor${floors === 1 ? '' : 's'} × £${stairsRate.toFixed(2)} = £${amount.toFixed(2)}`,
+        amount,
+      })
+    }
+  }
+
+  if (liftM3 > 0 && liftRate > 0) {
+    const amount = money(liftM3 * liftRate)
+    if (amount > 0) {
+      lines.push({
+        label: `${sideTitle} access — lift: ${liftM3.toFixed(2)} m³ × £${liftRate.toFixed(2)} = £${amount.toFixed(2)}`,
+        amount,
+      })
+    }
+  }
+
+  return lines
 }
 
 /**

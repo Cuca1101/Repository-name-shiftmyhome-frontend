@@ -216,10 +216,12 @@ export default function PricingEngineAdmin() {
             <li>Crew starting price for 1 man or for 2 men, added on top. The matching minimum still applies if that total is lower.</li>
             <li>Mileage × price/mile (fuel is optional and off by default — do not enable unless you want a second distance charge).</li>
             <li>
-              Raw inventory m³ × £/m³, then volume-band multiplier on that volume £ (and optionally floors /
-              no-lift when that toggle is on — never the whole quote).
+              Raw inventory m³ × £/m³, then volume-band multiplier on that inventory £ only (never stairs/lift access).
             </li>
-            <li>Access &amp; extras (floors, lift, stairs, parking, packing, etc.).</li>
+            <li>
+              Access: stairs = m³ × floors × stairs rate; lift = m³ × lift rate per address; plus parking, packing,
+              etc.
+            </li>
             <li>Crew hourly travel labour (Mapbox duration or miles ÷ fallback speed). Crew base fees are floors only.</li>
             <li>Date surcharge once (same-day / Saturday / Sunday / bank holiday), on that total.</li>
             <li>
@@ -420,11 +422,10 @@ export default function PricingEngineAdmin() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
           <h3 className="text-lg font-semibold text-slate-900">Volume scaling multipliers</h3>
           <p className="mt-1 text-sm leading-relaxed text-slate-600">
-            Same band multipliers for <strong className="font-semibold text-slate-800">inventory volume £</strong>{' '}
-            (raw m³ × £/m³) and — when the Access toggle is on — for{' '}
-            <strong className="font-semibold text-slate-800">floor / no-lift / with-lift stairs</strong>. Never
-            mileage, labour, or the whole quote. Use values ≥ 1.0 (e.g. 1.2 = +20% for that band). Values below
-            1.0 are ignored as misconfiguration.
+            Band multipliers apply only to <strong className="font-semibold text-slate-800">inventory volume £</strong>{' '}
+            (raw m³ × £/m³). Stairs and lift access use raw m³ with their own rates and are never scaled here. Never
+            mileage, labour, or the whole quote. Use values ≥ 1.0 (e.g. 1.2 = +20% for that band). Values below 1.0
+            are ignored as misconfiguration.
           </p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[...VOLUME_MULTIPLIER_BANDS].reverse().map((band) => (
@@ -449,92 +450,36 @@ export default function PricingEngineAdmin() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-card">
           <h3 className="text-lg font-semibold text-slate-900">Access charges</h3>
           <p className="mt-1 text-sm text-slate-600">
-            Used on the quote form for floors, lift access, stairs, parking, and heavy items.
+            Stairs and lift use real inventory m³. Collection and delivery are priced separately. Ground floor is
+            £0. Volume scaling for inventory does not apply here.
           </p>
-          <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600"
-              checked={Boolean(settings.applyVolumeMultiplierToAccessCharges)}
-              onChange={(e) => setBool('applyVolumeMultiplierToAccessCharges', e.target.checked)}
-            />
-            <span>
-              <span className="font-medium text-slate-900">
-                Apply volume multiplier to floors &amp; no-lift
-              </span>
-              <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
-                When on, floor, no-lift, and with-lift % use the <em>same</em> Volume scaling multipliers as
-                inventory (0–3, 3–8, 8–15, …). With-lift stays at your % of that scaled no-lift stairs total.
-              </span>
-            </span>
-          </label>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Floor charge per floor (£)">
+            <Field label="Stairs access per m³ per floor (£)">
               <input
                 type="number"
                 step="0.01"
                 min="0"
                 className={inputClass}
-                value={settings.floorChargePerFloor ?? 0}
-                onChange={(e) => setNum('floorChargePerFloor', e.target.value)}
-              />
-            </Field>
-            <Field label="No lift charge (£)">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={inputClass}
-                value={settings.noLiftCharge ?? 0}
-                onChange={(e) => setNum('noLiftCharge', e.target.value)}
+                value={settings.stairsAccessPerM3PerFloor ?? 2}
+                onChange={(e) => setNum('stairsAccessPerM3PerFloor', e.target.value)}
               />
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                Per floor when above ground and lift is{' '}
-                <strong className="font-medium text-slate-700">No</strong>. Together with floor charge this is
-                the full stairs stack. Not applied on ground floor.
+                No usable lift: inventory m³ × floors × this rate. Example: 2 m³ × 3 floors × £2.00 = £12.00.
               </p>
             </Field>
-            <Field label="With lift — % of no-lift stairs">
-              <input
-                type="number"
-                step="1"
-                min="0"
-                max="100"
-                className={inputClass}
-                value={settings.withLiftAccessPercentOfNoLift ?? 50}
-                onChange={(e) => setNum('withLiftAccessPercentOfNoLift', e.target.value)}
-              />
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                When lift is <strong className="font-medium text-slate-700">Yes</strong>, charge this % of the
-                full no-lift stairs total (floor + no-lift, incl. volume scaling if enabled).{' '}
-                <strong className="font-medium text-slate-700">50</strong> = half,{' '}
-                <strong className="font-medium text-slate-700">40</strong> = 40%. Set{' '}
-                <strong className="font-medium text-slate-700">0</strong> for legacy floors-only pricing.
-              </p>
-            </Field>
-            <Field label="Yes lift charge per end (£) — legacy">
+            <Field label="Lift access per m³ per address (£)">
               <input
                 type="number"
                 step="0.01"
                 min="0"
                 className={inputClass}
-                value={settings.yesLiftChargePerEnd ?? 0}
-                onChange={(e) => setNum('yesLiftChargePerEnd', e.target.value)}
+                value={settings.liftAccessPerM3PerAddress ?? 1}
+                onChange={(e) => setNum('liftAccessPerM3PerAddress', e.target.value)}
               />
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                Only used when with-lift % is <strong className="font-medium text-slate-700">0</strong>{' '}
-                (legacy). Otherwise leave at £0.
+                Usable lift: inventory m³ × this rate once per address (not multiplied by floors). Items that do
+                not fit the lift still use the stairs rate.
               </p>
-            </Field>
-            <Field label="Stairs charge per flight (£)">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={inputClass}
-                value={settings.stairsChargePerFlight ?? 0}
-                onChange={(e) => setNum('stairsChargePerFlight', e.target.value)}
-              />
             </Field>
             <Field label="Long walking distance (£)">
               <input

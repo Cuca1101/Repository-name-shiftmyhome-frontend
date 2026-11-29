@@ -34,19 +34,15 @@ export function getDefaultPricingSettings() {
     /** Added on top when the job is priced as 2 men. The 2-man minimum still applies if the total is lower. */
     crewStartingPriceTwoMen: 0,
     minimumJobPriceThreeMen: 90,
-    floorChargePerFloor: 13,
-    noLiftCharge: 30,
-    /**
-     * When true, floor + no-lift access £ are multiplied by the same volume-band factor
-     * as inventory (protects small m³ jobs; scales stairs work on large loads).
-     */
+    /** £ per inventory m³ per floor when stairs (no usable lift). Ground floor = £0. */
+    stairsAccessPerM3PerFloor: 2,
+    /** £ per inventory m³ once per address when lift is usable (not × floors). */
+    liftAccessPerM3PerAddress: 1,
+    /** Legacy keys kept so old saved settings still merge; ignored by the access formula. */
+    floorChargePerFloor: 0,
+    noLiftCharge: 0,
     applyVolumeMultiplierToAccessCharges: false,
-    /**
-     * When lift = Yes above ground: charge this % of the full no-lift stairs stack
-     * (floor £ + no-lift £, scaled by the same volume-band multipliers as inventory when toggle on).
-     * 50 = half, 40 = 40%. 0 = legacy (floor £ only + optional yesLiftChargePerEnd).
-     */
-    withLiftAccessPercentOfNoLift: 50,
+    withLiftAccessPercentOfNoLift: 0,
     longWalkingDistanceCharge: 28,
     parkingCharge: 15,
     waitingTimePricePerHour: 40,
@@ -96,7 +92,7 @@ export function getDefaultPricingSettings() {
     reassemblyPricePerItem: 42,
     fragilePackingSurcharge: 25,
     packingMaterialsFee: 35,
-    stairsChargePerFlight: 14,
+    stairsChargePerFlight: 0,
     heavyItemHandlingCharge: 35,
     exactArrivalPremiumGbp: 20,
     customSizeM3: {
@@ -123,7 +119,7 @@ export function getDefaultPricingSettings() {
     offerExpiryHours: 48,
     promoCodesEnabled: false,
     promoCodes: [],
-    /** Applied to inventory volume £; optionally floors/no-lift when applyVolumeMultiplierToAccessCharges. */
+    /** Applied to inventory volume £ only (not stairs/lift access). */
     volumeMultiplier0To3M3: 1,
     volumeMultiplier3To8M3: 1.1,
     volumeMultiplier8To15M3: 1.2,
