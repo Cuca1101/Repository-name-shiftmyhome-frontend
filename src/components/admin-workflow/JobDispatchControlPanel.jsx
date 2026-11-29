@@ -2,9 +2,6 @@ import { Link } from 'react-router-dom'
 import { formatDateUK } from '../../lib/formatDateDisplay'
 import { formatMoveArrivalSummary, formatVolumeAndCrew } from '../../lib/quoteJobAdminModel'
 import { dispatchWorkflowBadge } from '../../lib/jobDispatchTimeline'
-import { resolveQuoteCollectionAddress, resolveQuoteDeliveryAddress } from '../../lib/quoteAddressResolve'
-import { liftReadable } from '../../lib/adminJobQuoteDetailsViewModel'
-import TruncatedAddressText from './TruncatedAddressText'
 import JobDispatchRouteMap from './JobDispatchRouteMap'
 import JobDispatchOpsTimeline from './JobDispatchOpsTimeline'
 import JobLocationHistoryPanel from './JobLocationHistoryPanel'
@@ -86,9 +83,6 @@ export default function JobDispatchControlPanel({
   const volCrew = formatVolumeAndCrew(q)
   const moveDate = q.move_date ? formatDateUK(q.move_date) : '—'
   const arrival = formatMoveArrivalSummary(q, vm?.kvFlat || {})
-  const collection = resolveQuoteCollectionAddress(q, linkedJob)
-  const delivery = resolveQuoteDeliveryAddress(q, linkedJob)
-
   const onCompletedList = backHref.includes('/completed-jobs')
   const onAcceptedList = backHref.includes('/active-jobs')
   const accepted = onAcceptedList || onCompletedList
@@ -261,29 +255,6 @@ export default function JobDispatchControlPanel({
       <div className="grid lg:grid-cols-[minmax(0,1fr)_11rem] xl:grid-cols-[minmax(0,1fr)_12.5rem]">
         <div className="min-w-0">
           <JobDispatchRouteMap q={q} job={linkedJob} liveTracking={backHref.includes('/active-jobs')} />
-
-          <div className="grid divide-y border-t border-slate-200 md:grid-cols-2 md:divide-x md:divide-y-0">
-            <DispatchStopBlock
-              kind="pickup"
-              address={collection}
-              floor={vm?.pickupFloor}
-              lift={vm?.pickupLiftRaw}
-              propertyType={vm?.pickupType}
-              customerName={q.full_name}
-              phone={q.phone}
-              scheduled={moveDate !== '—' ? `${moveDate}${arrival && arrival !== '—' ? ` · ${arrival}` : ''}` : arrival}
-            />
-            <DispatchStopBlock
-              kind="delivery"
-              address={delivery}
-              floor={vm?.deliveryFloor}
-              lift={vm?.deliveryLiftRaw}
-              propertyType={vm?.deliveryType}
-              customerName={q.full_name}
-              phone={q.phone}
-              scheduled={moveDate !== '—' ? `${moveDate}${arrival && arrival !== '—' ? ` · ${arrival}` : ''}` : arrival}
-            />
-          </div>
         </div>
 
         <JobDispatchOpsTimeline
@@ -317,55 +288,3 @@ export default function JobDispatchControlPanel({
   )
 }
 
-/**
- * @param {{
- *   kind: 'pickup' | 'delivery',
- *   address: string,
- *   floor?: string,
- *   lift?: string,
- *   propertyType?: string,
- *   customerName?: unknown,
- *   phone?: unknown,
- *   scheduled?: string,
- * }} props
- */
-function DispatchStopBlock({ kind, address, floor, lift, propertyType, customerName, phone, scheduled }) {
-  const isPickup = kind === 'pickup'
-  const title = isPickup ? 'Pickup' : 'Delivery'
-  const accent = isPickup ? 'text-emerald-800' : 'text-sky-800'
-  const access = [propertyType, floor ? `Floor ${floor}` : '', liftReadable(lift)]
-    .filter((x) => x && x !== '—')
-    .join(' · ')
-
-  return (
-    <div className="p-2.5 sm:p-3">
-      <p className={`text-[10px] font-bold uppercase tracking-wider ${accent}`}>{title}</p>
-      <div className="mt-1">
-        <TruncatedAddressText address={address} maxLen={120} className="text-xs font-medium" />
-      </div>
-      {access ? <p className="mt-0.5 text-[10px] text-slate-600">{access}</p> : null}
-      <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
-        <div>
-          <dt className="font-semibold text-slate-500">Customer</dt>
-          <dd className="truncate text-slate-900">{String(customerName || '—')}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-slate-500">Phone</dt>
-          <dd className="truncate text-slate-900">
-            {phone ? (
-              <a href={`tel:${String(phone).replace(/\s/g, '')}`} className="text-brand-700 hover:underline">
-                {String(phone)}
-              </a>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </div>
-        <div className="col-span-2">
-          <dt className="font-semibold text-slate-500">Scheduled</dt>
-          <dd className="text-slate-800">{scheduled && scheduled !== '—' ? scheduled : '—'}</dd>
-        </div>
-      </dl>
-    </div>
-  )
-}
