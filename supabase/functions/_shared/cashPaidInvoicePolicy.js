@@ -140,12 +140,16 @@ export function completionInvoiceEligibility(quote, collections) {
 }
 
 /**
- * Second invoice after a reservation fee. The first email is the partial invoice.
- * This one goes out only when that same booking is later paid in full.
+ * Paid-in-full invoice after a Stripe balance/remaining payment.
+ * Covers deposit → balance, and phone/admin bookings where payment_type was never set
+ * but the customer paid the outstanding amount via the balance link.
+ * Bookings already paid in full at checkout use the Stripe confirmation invoice instead.
  */
 export function balanceSettledInvoiceEligibility(quote, collections) {
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
-  if (String(quote?.payment_type || '').toLowerCase() !== 'deposit') return { ok: false, reason: 'not_deposit' }
+  const type = String(quote?.payment_type || '').toLowerCase()
+  if (type === 'full') return { ok: false, reason: 'not_deposit' }
+  if (type === 'cash' || type === 'bank_transfer') return { ok: false, reason: 'not_card' }
   if (amountRecorded(quote, collections) <= 0) return { ok: false, reason: 'not_paid' }
   return { ok: true, kind: 'card' }
 }

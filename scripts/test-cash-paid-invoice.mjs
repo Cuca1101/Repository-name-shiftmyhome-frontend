@@ -289,6 +289,10 @@ assert(
   balanceSettledInvoiceEligibility({ ...depositSettled, payment_type: 'full' }, []).reason === 'not_deposit',
   'a booking paid in full at the start does not get this second invoice',
 )
+assert(
+  balanceSettledInvoiceEligibility({ ...depositSettled, payment_type: null }, []).ok,
+  'a phone booking with no payment_type still gets the paid-in-full invoice after the balance card payment',
+)
 
 const balancePaid = harness(() => ({ ok: true, resendId: 're_balance' }))
 balancePaid.ctx.onBalanceSettled = true
