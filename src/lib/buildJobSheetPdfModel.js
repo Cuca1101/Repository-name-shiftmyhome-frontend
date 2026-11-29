@@ -373,14 +373,16 @@ export function buildJobSheetPdfModel(quote, options = {}) {
   const badge = jobSheetPaymentBadge(q, fin)
   const pricingParsed = parsePricingText(q.pricing)
 
+  const volumeFromSummary = (() => {
+    const part = formatVolumeAndCrew(q).split('·')[0]?.trim() || ''
+    return part && part !== '—' && /m³/i.test(part) ? part : ''
+  })()
   const volumeM3 =
     pricingParsed.volumeM3 != null
-      ? `${pricingParsed.volumeM3.toFixed(2)}m³`
+      ? `${pricingParsed.volumeM3.toFixed(2)} m³`
       : q.total_cubic_metres != null && Number(q.total_cubic_metres) > 0
-        ? `${Number(q.total_cubic_metres).toFixed(2)}m³`
-        : vm.volumeLine !== '—'
-          ? vm.volumeLine.replace(/\s*m³/i, 'm³')
-          : 'N/A'
+        ? `${Number(q.total_cubic_metres).toFixed(2)} m³`
+        : volumeFromSummary || (vm.volumeLine !== '—' ? vm.volumeLine : 'N/A')
 
   const driver =
     String(q.assigned_driver_name || '').trim() ||
@@ -464,7 +466,7 @@ export function buildJobSheetPdfModel(quote, options = {}) {
       arrival,
       service: serviceLabel,
       crew: crewDisplay,
-      volume: pdfField(vm.volumeLine),
+      volume: pdfField(volumeM3),
       created: pdfField(q.created_at ? formatDateTimeUK(q.created_at) : ''),
       distance: pdfField(vm.distanceDisplay),
     },

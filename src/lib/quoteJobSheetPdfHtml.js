@@ -47,8 +47,10 @@ function badgeStyle(label) {
  */
 function inventoryExtra(row) {
   const parts = []
-  if (row.volume && row.volume !== 'N/A') parts.push(row.volume)
-  if (row.notes && row.notes !== 'N/A') parts.push(row.notes)
+  const volume = shown(row.volume)
+  if (volume) parts.push(volume)
+  const notes = shown(row.notes)
+  if (notes) parts.push(notes)
   return parts.join(' · ')
 }
 
@@ -69,10 +71,14 @@ function inventoryNameCell(row) {
 /**
  * One column for a short list. Three columns when the crew has more than six lines.
  * @param {Array<{ qty?: string, item?: string, volume?: string, notes?: string }>} rows
+ * @param {string} [totalVolume]
  */
-function renderJobSheetInventory(rows) {
+function renderJobSheetInventory(rows, totalVolume = '') {
+  const volumeLabel = shown(totalVolume)
   if (!rows?.length) {
-    return `<p style="margin:0;color:${MUTED};font-style:italic;">No inventory lines on file.</p>`
+    return `
+      <p style="margin:0;color:${MUTED};font-style:italic;">No inventory lines on file.</p>
+      ${volumeLabel ? `<div style="margin-top:6px;font-size:9px;font-weight:700;color:${TEXT};">Total volume: ${escapeHtml(volumeLabel)}</div>` : ''}`
   }
   const columns = rows.length > 6 ? 3 : 1
   const header = Array.from({ length: columns }, (_, index) => {
@@ -97,12 +103,14 @@ function renderJobSheetInventory(rows) {
     body.push(`<tr>${cells.join('')}</tr>`)
   }
   const totalItems = rows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0)
+  const summaryParts = [`Total items: ${totalItems}`]
+  if (volumeLabel) summaryParts.push(`Total volume: ${volumeLabel}`)
   return `
     <table width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
       <thead><tr>${header}</tr></thead>
       <tbody>${body.join('')}</tbody>
     </table>
-    <div style="margin-top:6px;font-size:9px;font-weight:700;color:${TEXT};">Total items: ${totalItems}</div>`
+    <div style="margin-top:6px;font-size:9px;font-weight:700;color:${TEXT};">${escapeHtml(summaryParts.join(' · '))}</div>`
 }
 
 /**
@@ -162,9 +170,11 @@ export function buildMinimalJobSheetHtml() {
  * @param {ReturnType<import('./buildJobSheetPdfModel').buildJobSheetPdfModel>} model
  */
 export function buildQuoteJobSheetHtml(model) {
-  const inventoryHtml = renderJobSheetInventory(model.inventory)
+  const volume = shown(model.move?.volume)
+  const inventoryHtml = renderJobSheetInventory(model.inventory, volume)
   const serviceName = shown(model.move?.service) || 'Removal'
   const crew = shown(model.crewLine)
+  const serviceMeta = [crew, volume].filter(Boolean).join(' · ')
   const badge = invoiceStatusBadge(model.paymentBadge?.label)
   const pickupLines = invoiceStopLines(model.pickup)
   const deliveryLines = invoiceStopLines(model.delivery)
@@ -218,7 +228,7 @@ export function buildQuoteJobSheetHtml(model) {
             <td style="padding:0 0 4px;font-size:8px;font-weight:700;color:${MUTED};text-align:right;border-bottom:1px solid ${LINE};">AMOUNT</td>
           </tr>
           <tr>
-            <td style="padding:8px 0 0;font-size:10.5px;color:${TEXT};">${escapeHtml(serviceName)} service${crew ? ` - ${escapeHtml(crew)}` : ''}</td>
+            <td style="padding:8px 0 0;font-size:10.5px;color:${TEXT};">${escapeHtml(serviceName)} service${serviceMeta ? ` - ${escapeHtml(serviceMeta)}` : ''}</td>
             <td style="padding:8px 0 0;text-align:right;font-size:10.5px;color:${TEXT};white-space:nowrap;">${escapeHtml(shown(model.payment?.estimatedTotal) || '')}</td>
           </tr>
         </table>
