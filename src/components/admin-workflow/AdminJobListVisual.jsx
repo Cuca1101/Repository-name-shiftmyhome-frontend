@@ -33,9 +33,14 @@ export function jobRowOpenProps(navigate, href) {
   }
 }
 
-/** Shared 6-column grid used by Available list header + rows (matches mockup). */
+/**
+ * Available Jobs row grid:
+ * - mobile/tablet: stacked (handled in component)
+ * - laptop (lg): full 6 columns
+ * - desktop (xl): roomier 6 columns
+ */
 export const AVAILABLE_JOB_ROW_GRID =
-  'md:grid md:grid-cols-[minmax(12rem,1.2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(7.5rem,0.85fr)_minmax(8rem,0.95fr)_minmax(9.5rem,0.9fr)] md:items-center md:gap-3'
+  'lg:grid lg:grid-cols-[minmax(11rem,1.15fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.8fr)_minmax(7.5rem,0.9fr)_minmax(9rem,0.85fr)] lg:items-start lg:gap-3 xl:grid-cols-[minmax(12rem,1.2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(7.5rem,0.85fr)_minmax(8rem,0.95fr)_minmax(10rem,0.9fr)] xl:items-center xl:gap-4'
 
 /** Pale-blue table header row classes (mockup). */
 export const JOB_TABLE_HEAD_ROW =
@@ -47,11 +52,11 @@ export const JOB_TABLE_SHELL =
 
 /** Primary list CTA (Assign driver / View job). */
 export const JOB_PRIMARY_BTN =
-  'inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50'
+  'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50 sm:min-h-[36px]'
 
 /** Secondary outline button. */
 export const JOB_OUTLINE_BTN =
-  'inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50'
+  'inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 sm:min-h-[36px]'
 
 /**
  * @param {unknown} address
@@ -94,9 +99,10 @@ export function streetFromAddress(address) {
  *   address: unknown,
  *   variant?: 'collection' | 'delivery',
  *   className?: string,
+ *   dense?: boolean,
  * }} props
  */
-export function JobLocationCell({ address, variant = 'collection', className = '' }) {
+export function JobLocationCell({ address, variant = 'collection', className = '', dense = false }) {
   const city = cityFromAddress(address)
   const pc = extractPostcode(address)
   const street = streetFromAddress(address)
@@ -106,10 +112,15 @@ export function JobLocationCell({ address, variant = 'collection', className = '
 
   return (
     <div className={`min-w-0 ${className}`.trim()}>
-      <p className={`truncate text-[13px] font-bold leading-snug ${titleTone}`}>{headline}</p>
+      <p className={`truncate font-bold leading-snug ${titleTone} ${dense ? 'text-[12px]' : 'text-[13px]'}`}>
+        {headline}
+      </p>
       {street ? (
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500" title={String(address || '')}>
-          <TruncatedAddressText address={street} maxLen={56} className="inline" />
+        <p
+          className={`mt-0.5 leading-snug text-slate-500 ${dense ? 'line-clamp-1 text-[10px]' : 'line-clamp-2 text-[11px]'}`}
+          title={String(address || '')}
+        >
+          <TruncatedAddressText address={street} maxLen={dense ? 40 : 56} className="inline" />
         </p>
       ) : null}
     </div>
@@ -124,9 +135,24 @@ export function JobLocationCell({ address, variant = 'collection', className = '
  *   due: string,
  *   badge?: import('react').ReactNode,
  *   className?: string,
+ *   compact?: boolean,
  * }} props
  */
-export function JobPaymentCell({ total, paid, due, badge = null, className = '' }) {
+export function JobPaymentCell({ total, paid, due, badge = null, className = '', compact = false }) {
+  if (compact) {
+    return (
+      <div className={`min-w-0 ${className}`.trim()}>
+        <p className="text-[15px] font-bold tabular-nums leading-none text-brand-600">{total}</p>
+        <p className="mt-1 text-[11px] leading-snug text-slate-600">
+          Paid <span className="font-semibold tabular-nums text-slate-800">{paid}</span>
+          <span className="text-slate-300"> · </span>
+          Due <span className="font-semibold tabular-nums text-slate-800">{due}</span>
+        </p>
+        {badge ? <div className="mt-1.5">{badge}</div> : null}
+      </div>
+    )
+  }
+
   return (
     <div className={`min-w-0 ${className}`.trim()}>
       <p className="text-[16px] font-bold tabular-nums leading-none text-brand-600">{total}</p>

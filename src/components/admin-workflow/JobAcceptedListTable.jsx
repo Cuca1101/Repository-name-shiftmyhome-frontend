@@ -10,9 +10,9 @@ const TABLE_HEAD = (
       <th className="px-3 py-2.5">Job</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
-      <th className="hidden px-3 py-2.5 sm:table-cell">Move</th>
+      <th className="hidden px-3 py-2.5 md:table-cell">Move</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
-      <th className="hidden px-3 py-2.5 text-right sm:table-cell">Driver pay</th>
+      <th className="hidden px-3 py-2.5 text-right md:table-cell">Driver pay</th>
       <th className="px-3 py-2.5 text-right">Action</th>
     </tr>
   </thead>

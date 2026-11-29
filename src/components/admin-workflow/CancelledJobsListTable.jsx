@@ -21,9 +21,9 @@ const TABLE_HEAD = (
       <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
-      <th className="px-3 py-2.5">Cancelled</th>
+      <th className="hidden px-3 py-2.5 md:table-cell">Cancelled</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">By</th>
-      <th className="px-3 py-2.5">Reason</th>
+      <th className="hidden px-3 py-2.5 md:table-cell">Reason</th>
       <th className="px-3 py-2.5 text-right">Action</th>
     </tr>
   </thead>
@@ -81,11 +81,22 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                         <div className="mt-1.5">
                           <JobStatusBadge label="Cancelled" tone="rose" />
                         </div>
-                        <div className="mt-2 space-y-1 md:hidden">
-                          <JobLocationCell address={collection} variant="collection" />
-                          <JobLocationCell address={delivery} variant="delivery" />
+                        <div className="mt-2 space-y-2 md:hidden">
+                          <div className="grid grid-cols-1 gap-1.5 xxs:grid-cols-2">
+                            <JobLocationCell address={collection} variant="collection" dense />
+                            <JobLocationCell address={delivery} variant="delivery" dense />
+                          </div>
+                          <p className="text-[12px] text-slate-700">{row.driver}</p>
+                          <p className="text-[12px] font-semibold tabular-nums text-slate-800">
+                            Cancelled {row.cancelledAtDisplay}
+                          </p>
+                          <p className="text-[12px] leading-snug text-slate-700">{row.reason}</p>
+                          {row.chargeSummary && row.chargeSummary !== '—' ? (
+                            <p className="text-[10px] font-medium leading-snug text-rose-800">
+                              {row.chargeSummary}
+                            </p>
+                          ) : null}
                         </div>
-                        <p className="mt-1 text-[11px] text-slate-600 lg:hidden">{row.driver}</p>
                       </td>
                       <td className="hidden px-3 py-3 align-top md:table-cell">
                         <JobLocationCell address={collection} variant="collection" />
@@ -96,12 +107,12 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                       <td className="hidden px-3 py-3 align-top text-[12px] font-semibold text-slate-800 lg:table-cell">
                         {row.driver}
                       </td>
-                      <td className="px-3 py-3 align-top">
+                      <td className="hidden px-3 py-3 align-top md:table-cell">
                         <p className="text-[12px] font-semibold tabular-nums text-slate-800">
                           {row.cancelledAtDisplay}
                         </p>
                         {row.chargeSummary && row.chargeSummary !== '—' ? (
-                          <p className="mt-1 text-[10px] font-medium leading-snug text-rose-800 xl:hidden">
+                          <p className="mt-1 text-[10px] font-medium leading-snug text-rose-800 lg:hidden">
                             {row.chargeSummary}
                           </p>
                         ) : null}
@@ -109,16 +120,16 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                       <td className="hidden px-3 py-3 align-top text-[12px] text-slate-700 lg:table-cell">
                         {row.cancelledBy}
                       </td>
-                      <td className="max-w-[14rem] px-3 py-3 align-top">
+                      <td className="hidden max-w-[14rem] px-3 py-3 align-top md:table-cell">
                         <p className="text-[12px] leading-snug text-slate-800">{row.reason}</p>
                         {row.chargeSummary && row.chargeSummary !== '—' ? (
-                          <p className="mt-1 hidden text-[10px] font-medium text-rose-800 xl:block">
+                          <p className="mt-1 hidden text-[10px] font-medium text-rose-800 lg:block">
                             {row.chargeSummary}
                           </p>
                         ) : null}
                       </td>
                       <td className="px-3 py-3 text-right align-top">
-                        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full sm:w-auto`}>
+                        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full min-w-[5.5rem] sm:w-auto`}>
                           View job
                         </Link>
                       </td>

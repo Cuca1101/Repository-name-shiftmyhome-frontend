@@ -4,7 +4,7 @@ import { AVAILABLE_JOB_ROW_GRID, JOB_TABLE_HEAD_ROW, JOB_TABLE_SHELL } from './A
 
 const AVAILABLE_LIST_HEADER = (
   <div
-    className={`hidden px-4 py-2.5 ${AVAILABLE_JOB_ROW_GRID} ${JOB_TABLE_HEAD_ROW}`}
+    className={`hidden px-3 py-2.5 lg:grid lg:px-4 ${AVAILABLE_JOB_ROW_GRID} ${JOB_TABLE_HEAD_ROW}`}
     aria-hidden
   >
     <span>Job</span>
@@ -43,7 +43,7 @@ export default function AdminJobListSections({
   const sections = groupJobsByMoveDate(jobs)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {sections.map((section) => (
         <section key={section.key} className="min-w-0">
           <h3 className="mb-2 px-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">

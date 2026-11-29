@@ -646,6 +646,16 @@ export default function AdminJobOperationsCard({
       ) : null
 
     const serviceLine = [service, volCrew].filter((part) => part && part !== '—').join(' · ')
+    const badges = (
+      <>
+        {paymentStatusBadge}
+        {assignStatusBadge}
+        {tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}
+        {visibleWarnings.slice(0, 2).map((b) => (
+          <JobStatusBadge key={b.label} label={b.label} tone={b.tone} />
+        ))}
+      </>
+    )
 
     return (
       <ClickableJobCard
@@ -653,7 +663,63 @@ export default function AdminJobOperationsCard({
         openLabel={`Open job ${ref}`}
         className={`bg-white transition hover:bg-[#F8FBFF] ${openDetailsHref ? 'cursor-pointer' : ''} ${highlightClass}`.trim()}
       >
-        <div className={`flex flex-col gap-3 px-4 py-3.5 ${AVAILABLE_JOB_ROW_GRID}`}>
+        {/* Mobile + tablet: stacked compact card */}
+        <div className="space-y-3 px-3 py-3 sm:px-4 sm:py-3.5 lg:hidden">
+          <div className="min-w-0">
+            {selectionCheckbox ? <div className="mb-1.5" data-row-stop>{selectionCheckbox}</div> : null}
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-bold tracking-tight text-slate-900">{q.full_name || '—'}</p>
+                <p className="font-mono text-[12px] font-bold text-brand-600">{ref}</p>
+              </div>
+              <div className="flex shrink-0 flex-wrap justify-end gap-1">{badges}</div>
+            </div>
+            {serviceLine ? (
+              <p className="mt-1 truncate text-[11px] leading-snug text-slate-500">{serviceLine}</p>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 xxs:grid-cols-2">
+            <JobLocationCell address={collectionAddr} variant="collection" dense />
+            <JobLocationCell address={deliveryAddr} variant="delivery" dense />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Move</p>
+              <p className="mt-0.5 text-[13px] font-bold text-slate-900">{moveWhen}</p>
+              {arrival && arrival !== '—' ? (
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{arrival}</p>
+              ) : null}
+            </div>
+            <div className="min-w-0">
+              {cardVariant === 'marketplace' && mpFin ? (
+                financeBlock
+              ) : (
+                <JobPaymentCell total={moneyTotal} paid={moneyPaid} due={moneyDue} compact />
+              )}
+            </div>
+          </div>
+
+          {cardVariant === 'marketplace' ? metaChips : null}
+          {workflowRows.length > 0 ? <WorkflowHint rows={workflowRows} /> : null}
+          {marketplaceHints}
+          {marketplacePayoutMeta}
+
+          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center" data-row-stop>
+            {secondarySlot ? <div className="min-w-0 flex-1">{secondarySlot}</div> : null}
+            <ViewDetailsWithBooked
+              quoteId={id}
+              q={q}
+              className="w-full sm:w-auto"
+              linkLabel={viewJobLabel}
+              hideLink={cardVariant === 'available'}
+            />
+          </div>
+        </div>
+
+        {/* Laptop + desktop: full table row */}
+        <div className={`hidden px-3 py-3 lg:grid lg:px-4 xl:py-3.5 ${AVAILABLE_JOB_ROW_GRID}`}>
           <div className="min-w-0">
             {selectionCheckbox ? <div className="mb-1.5" data-row-stop>{selectionCheckbox}</div> : null}
             <p className="truncate text-[14px] font-bold tracking-tight text-slate-900">{q.full_name || '—'}</p>
@@ -661,23 +727,10 @@ export default function AdminJobOperationsCard({
             {serviceLine ? (
               <p className="mt-1 truncate text-[11px] leading-snug text-slate-500">{serviceLine}</p>
             ) : null}
-            <div className="mt-1.5 flex flex-wrap gap-1 md:hidden">
-              {paymentStatusBadge}
-              {assignStatusBadge}
-              {tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}
-              {visibleWarnings.slice(0, 2).map((b) => (
-                <JobStatusBadge key={b.label} label={b.label} tone={b.tone} />
-              ))}
-            </div>
           </div>
 
-          <JobLocationCell address={collectionAddr} variant="collection" className="hidden md:block" />
-          <JobLocationCell address={deliveryAddr} variant="delivery" className="hidden md:block" />
-
-          <div className="min-w-0 space-y-1 md:hidden">
-            <JobLocationCell address={collectionAddr} variant="collection" />
-            <JobLocationCell address={deliveryAddr} variant="delivery" />
-          </div>
+          <JobLocationCell address={collectionAddr} variant="collection" />
+          <JobLocationCell address={deliveryAddr} variant="delivery" />
 
           <div className="min-w-0">
             <p className="text-[13px] font-bold text-slate-900">{moveWhen}</p>
@@ -698,27 +751,22 @@ export default function AdminJobOperationsCard({
                 total={moneyTotal}
                 paid={moneyPaid}
                 due={moneyDue}
-                badge={
-                  <div className="hidden flex-wrap gap-1 md:flex">
-                    {paymentStatusBadge}
-                    {tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}
-                  </div>
-                }
+                badge={<div className="flex flex-wrap gap-1">{paymentStatusBadge}{tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}</div>}
               />
             )}
           </div>
 
-          <div className="flex min-w-0 flex-col items-stretch gap-1.5 md:items-end">
-            {assignStatusBadge ? <div className="hidden md:block">{assignStatusBadge}</div> : null}
+          <div className="flex min-w-0 flex-col items-stretch gap-1.5 xl:items-end">
+            {assignStatusBadge ? <div>{assignStatusBadge}</div> : null}
             {secondarySlot ? (
-              <div className="min-w-0 w-full md:max-w-[11.5rem]" data-row-stop>
+              <div className="min-w-0 w-full xl:max-w-[11.5rem]" data-row-stop>
                 {secondarySlot}
               </div>
             ) : null}
             <ViewDetailsWithBooked
               quoteId={id}
               q={q}
-              className="w-full md:w-auto"
+              className="w-full xl:w-auto"
               linkLabel={viewJobLabel}
               hideLink={cardVariant === 'available'}
             />

@@ -34,20 +34,19 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
   const service = String(q.service || q.service_type || '—')
   const volCrew = formatVolumeAndCrew(q)
   const tip = tipBadgeForQuote(q)
+  const serviceLine = [service, volCrew].filter((part) => part && part !== '—').join(' · ')
 
   return (
     <tr
       className="group cursor-pointer border-b border-slate-100 bg-white transition hover:bg-[#F8FBFF]"
       {...jobRowOpenProps(navigate, href)}
     >
-      <td className="px-3 py-3 align-top">
+      <td className="px-3 py-3 align-top sm:px-3">
         <p className="truncate text-[14px] font-bold text-slate-900">{customer}</p>
         <Link to={href} className="block font-mono text-[12px] font-bold text-brand-600 hover:underline">
           {ref}
         </Link>
-        <p className="mt-1 truncate text-[11px] text-slate-500">
-          {[service, volCrew].filter((part) => part && part !== '—').join(' · ')}
-        </p>
+        {serviceLine ? <p className="mt-1 truncate text-[11px] text-slate-500">{serviceLine}</p> : null}
         <div className="mt-1.5 flex flex-wrap gap-1">
           <JobStatusBadge label={badge.label} tone={badge.tone} />
           {tip ? <JobStatusBadge label={tip.label} tone="emerald" /> : null}
@@ -55,24 +54,42 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
         {journeyLabel ? (
           <p className="mt-1 text-[10px] font-semibold leading-snug text-slate-600">{journeyLabel}</p>
         ) : null}
-        <div className="mt-2 space-y-1 md:hidden">
-          <JobLocationCell address={collection} variant="collection" />
-          <JobLocationCell address={delivery} variant="delivery" />
-        </div>
-        <div className="mt-2 sm:hidden" data-row-stop>
-          <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
+
+        {/* Mobile: nest route + move + driver + payout */}
+        <div className="mt-2 space-y-2 md:hidden">
+          <div className="grid grid-cols-1 gap-1.5 xxs:grid-cols-2">
+            <JobLocationCell address={collection} variant="collection" dense />
+            <JobLocationCell address={delivery} variant="delivery" dense />
+          </div>
+          <p className="text-[12px] font-semibold text-slate-800">
+            {moveDate}
+            {volCrew && volCrew !== '—' ? <span className="font-normal text-slate-500"> · {volCrew}</span> : null}
+          </p>
+          <p className="text-[12px] text-slate-700">
+            <span className="font-semibold text-slate-500">Driver:</span> {driver.name || driver.partner || '—'}
+            {driver.phone ? <span className="text-slate-500"> · {driver.phone}</span> : null}
+          </p>
+          <div data-row-stop>
+            <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
+          </div>
         </div>
       </td>
+
+      {/* Tablet+: collection / delivery */}
       <td className="hidden px-3 py-3 align-top md:table-cell">
         <JobLocationCell address={collection} variant="collection" />
       </td>
       <td className="hidden px-3 py-3 align-top md:table-cell">
         <JobLocationCell address={delivery} variant="delivery" />
       </td>
-      <td className="hidden min-w-[7rem] px-3 py-3 align-top sm:table-cell">
+
+      {/* Tablet+: move */}
+      <td className="hidden min-w-[7rem] px-3 py-3 align-top md:table-cell">
         <p className="text-[12px] font-semibold text-slate-900">{moveDate}</p>
         <p className="mt-0.5 truncate text-[11px] text-slate-500">{volCrew}</p>
       </td>
+
+      {/* Laptop+: driver */}
       <td className="hidden min-w-[8rem] px-3 py-3 align-top lg:table-cell">
         <p className="truncate text-[12px] font-semibold text-slate-900">{driver.name || driver.partner || '—'}</p>
         {driver.phone ? (
@@ -85,11 +102,14 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
           </p>
         ) : null}
       </td>
-      <td className="hidden min-w-[6.5rem] px-3 py-3 text-right align-top sm:table-cell" data-row-stop>
+
+      {/* Tablet+: payout */}
+      <td className="hidden min-w-[6.5rem] px-3 py-3 text-right align-top md:table-cell" data-row-stop>
         <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
       </td>
+
       <td className="px-3 py-3 text-right align-top">
-        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full sm:w-auto`}>
+        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full min-w-[5.5rem] sm:w-auto`}>
           View job
         </Link>
       </td>

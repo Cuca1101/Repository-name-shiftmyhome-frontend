@@ -21,9 +21,9 @@ const TABLE_HEAD = (
       <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
-      <th className="hidden px-3 py-2.5 text-right sm:table-cell">Customer</th>
-      <th className="px-3 py-2.5 text-right">Driver pay</th>
-      <th className="hidden px-3 py-2.5 xl:table-cell">Completed</th>
+      <th className="hidden px-3 py-2.5 text-right md:table-cell">Customer</th>
+      <th className="hidden px-3 py-2.5 text-right md:table-cell">Driver pay</th>
+      <th className="hidden px-3 py-2.5 lg:table-cell">Completed</th>
       <th className="px-3 py-2.5 text-right">Action</th>
     </tr>
   </thead>
@@ -61,6 +61,7 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
               const service = String(q.service || q.service_type || '—')
               const volCrew = formatVolumeAndCrew(q)
               const tip = tipBadgeForQuote(q)
+              const serviceLine = [service, volCrew].filter((part) => part && part !== '—').join(' · ')
               return (
                 <tr
                   key={String(q.id)}
@@ -75,23 +76,38 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
                     >
                       {row.quoteRef}
                     </Link>
-                    <p className="mt-1 truncate text-[11px] text-slate-500">
-                      {[service, volCrew].filter((part) => part && part !== '—').join(' · ')}
-                    </p>
+                    {serviceLine ? <p className="mt-1 truncate text-[11px] text-slate-500">{serviceLine}</p> : null}
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       <JobStatusBadge label="Completed" tone="emerald" />
                       <JobStatusBadge label={row.paymentStatus} tone="slate" />
                       {tip ? <JobStatusBadge label={tip.label} tone="emerald" /> : null}
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-snug text-slate-600 xl:hidden">
-                      <span className="font-semibold text-slate-500">Completed</span>{' '}
-                      <span className="font-semibold tabular-nums text-slate-800">{row.completedAtDisplay}</span>
-                    </p>
-                    <div className="mt-2 space-y-1 md:hidden">
-                      <JobLocationCell address={collection} variant="collection" />
-                      <JobLocationCell address={delivery} variant="delivery" />
+
+                    {/* Mobile: nest route, money, completed time */}
+                    <div className="mt-2 space-y-2 md:hidden">
+                      <div className="grid grid-cols-1 gap-1.5 xxs:grid-cols-2">
+                        <JobLocationCell address={collection} variant="collection" dense />
+                        <JobLocationCell address={delivery} variant="delivery" dense />
+                      </div>
+                      <p className="text-[12px] font-semibold tabular-nums text-slate-800">
+                        Completed {row.completedAtDisplay}
+                      </p>
+                      <p className="text-[12px] text-slate-700">{row.driver}</p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+                        <span>
+                          Customer{' '}
+                          <span className="font-bold tabular-nums text-brand-700">
+                            {formatAdminMoney(row.customerTotal)}
+                          </span>
+                        </span>
+                        <span>
+                          Driver pay{' '}
+                          <span className="font-bold tabular-nums text-violet-700">
+                            {formatAdminMoney(row.driverPayout)}
+                          </span>
+                        </span>
+                      </div>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-600 lg:hidden">{row.driver}</p>
                   </td>
                   <td className="hidden px-3 py-3 align-top md:table-cell">
                     <JobLocationCell address={collection} variant="collection" />
@@ -102,11 +118,11 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
                   <td className="hidden px-3 py-3 align-top text-[12px] font-semibold text-slate-800 lg:table-cell">
                     {row.driver}
                   </td>
-                  <td className="hidden px-3 py-3 text-right align-top tabular-nums text-[13px] font-bold text-brand-700 sm:table-cell">
+                  <td className="hidden px-3 py-3 text-right align-top tabular-nums text-[13px] font-bold text-brand-700 md:table-cell">
                     {formatAdminMoney(row.customerTotal)}
                   </td>
-                  <td className="px-3 py-3 text-right align-top">
-                    <p className="tabular-nums text-[14px] font-bold text-violet-900">
+                  <td className="hidden px-3 py-3 text-right align-top md:table-cell">
+                    <p className="tabular-nums text-[14px] font-bold text-violet-700">
                       {formatAdminMoney(row.driverPayout)}
                     </p>
                     {row.manualOverride ? (
@@ -114,15 +130,15 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
                         {MANUAL_PAYOUT_CONFIRMED_LABEL}
                       </span>
                     ) : null}
-                    <p className="mt-1 hidden text-[10px] text-emerald-800 lg:block">
+                    <p className="mt-1 text-[10px] text-emerald-800">
                       Platform {formatAdminMoney(row.platformProfit)}
                     </p>
                   </td>
-                  <td className="hidden px-3 py-3 align-top text-[12px] font-semibold tabular-nums text-slate-800 xl:table-cell">
+                  <td className="hidden px-3 py-3 align-top text-[12px] font-semibold tabular-nums text-slate-800 lg:table-cell">
                     {row.completedAtDisplay}
                   </td>
                   <td className="px-3 py-3 text-right align-top">
-                    <Link to={href} className={`${JOB_PRIMARY_BTN} w-full sm:w-auto`}>
+                    <Link to={href} className={`${JOB_PRIMARY_BTN} w-full min-w-[5.5rem] sm:w-auto`}>
                       View job
                     </Link>
                   </td>
