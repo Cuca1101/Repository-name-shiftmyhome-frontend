@@ -3,17 +3,27 @@ import { Link } from 'react-router-dom'
 import { groupJobsByMoveDate } from '../../lib/adminJobMoveDateGroups'
 import { findLinkedJobForQuote } from '../../lib/adminWorkflowFilters'
 import { cancelledJobDisplayFields } from '../../lib/adminTerminalJobsDisplay'
+import { resolveQuoteCollectionAddress, resolveQuoteDeliveryAddress } from '../../lib/quoteAddressResolve'
+import { formatVolumeAndCrew } from '../../lib/quoteJobAdminModel'
+import JobStatusBadge from './JobStatusBadge'
+import {
+  JOB_PRIMARY_BTN,
+  JOB_TABLE_HEAD_ROW,
+  JOB_TABLE_SHELL,
+  JobLocationCell,
+} from './AdminJobListVisual'
 
 const TABLE_HEAD = (
   <thead>
-    <tr className="border-b border-slate-200 bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wide text-slate-500">
-      <th className="px-2 py-2 sm:px-3">Job</th>
-      <th className="hidden px-2 py-2 md:table-cell lg:px-3">Driver</th>
-      <th className="px-2 py-2 lg:px-3">Cancelled</th>
-      <th className="hidden px-2 py-2 lg:table-cell lg:px-3">By</th>
-      <th className="px-2 py-2 lg:px-3">Reason</th>
-      <th className="hidden px-2 py-2 xl:table-cell lg:px-3">Charges</th>
-      <th className="px-2 py-2 text-right lg:px-3"> </th>
+    <tr className={JOB_TABLE_HEAD_ROW}>
+      <th className="px-3 py-2.5">Job</th>
+      <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
+      <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
+      <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
+      <th className="px-3 py-2.5">Cancelled</th>
+      <th className="hidden px-3 py-2.5 lg:table-cell">By</th>
+      <th className="px-3 py-2.5">Reason</th>
+      <th className="px-3 py-2.5 text-right">Action</th>
     </tr>
   </thead>
 )
@@ -29,15 +39,15 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
   const sections = groupJobsByMoveDate(quotes)
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className={JOB_TABLE_SHELL}>
       <div className="overflow-x-auto">
         <table className="min-w-full border-collapse text-left">
           {TABLE_HEAD}
           <tbody>
             {sections.map((section) => (
               <Fragment key={section.key}>
-                <tr className="bg-slate-100/80">
-                  <td colSpan={7} className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                <tr className="bg-slate-50/90">
+                  <td colSpan={8} className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
                     {section.label}
                   </td>
                 </tr>
@@ -45,34 +55,65 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                   const job = findLinkedJobForQuote(q, jobs)
                   const row = cancelledJobDisplayFields(q, job, charges)
                   const href = `/admin/available-jobs/${encodeURIComponent(String(q.id))}`
+                  const collection = resolveQuoteCollectionAddress(q, job)
+                  const delivery = resolveQuoteDeliveryAddress(q, job)
+                  const service = String(q.service || q.service_type || '—')
+                  const volCrew = formatVolumeAndCrew(q)
                   return (
-                    <tr key={String(q.id)} className="border-b border-slate-100 hover:bg-slate-50/90">
-                      <td className="px-2 py-2 sm:px-3">
-                        <Link to={href} className="font-mono text-[11px] font-bold text-brand-700 hover:underline">
+                    <tr key={String(q.id)} className="border-b border-slate-100 bg-white hover:bg-slate-50/90">
+                      <td className="px-3 py-3 align-top">
+                        <p className="truncate text-[13px] font-bold text-slate-900">{row.customer}</p>
+                        <Link
+                          to={href}
+                          className="block font-mono text-[11px] font-semibold text-slate-500 hover:text-brand-700 hover:underline"
+                        >
                           {row.quoteRef}
                         </Link>
-                        <p className="truncate text-xs font-semibold text-slate-900">{row.customer}</p>
+                        <p className="mt-1 truncate text-[11px] text-slate-600">{service}</p>
+                        <p className="truncate text-[11px] text-slate-500">{volCrew}</p>
+                        <div className="mt-1.5">
+                          <JobStatusBadge label="Cancelled" tone="rose" />
+                        </div>
+                        <div className="mt-2 space-y-1 md:hidden">
+                          <JobLocationCell address={collection} variant="collection" />
+                          <JobLocationCell address={delivery} variant="delivery" />
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-600 lg:hidden">{row.driver}</p>
                       </td>
-                      <td className="hidden px-2 py-2 text-[11px] text-slate-800 md:table-cell lg:px-3">
+                      <td className="hidden px-3 py-3 align-top md:table-cell">
+                        <JobLocationCell address={collection} variant="collection" />
+                      </td>
+                      <td className="hidden px-3 py-3 align-top md:table-cell">
+                        <JobLocationCell address={delivery} variant="delivery" />
+                      </td>
+                      <td className="hidden px-3 py-3 align-top text-[12px] font-semibold text-slate-800 lg:table-cell">
                         {row.driver}
                       </td>
-                      <td className="px-2 py-2 text-[11px] text-slate-700">{row.cancelledAtDisplay}</td>
-                      <td className="hidden px-2 py-2 text-[11px] text-slate-600 lg:table-cell lg:px-3">
+                      <td className="px-3 py-3 align-top">
+                        <p className="text-[12px] font-semibold tabular-nums text-slate-800">
+                          {row.cancelledAtDisplay}
+                        </p>
+                        {row.chargeSummary && row.chargeSummary !== '—' ? (
+                          <p className="mt-1 text-[10px] font-medium leading-snug text-rose-800 xl:hidden">
+                            {row.chargeSummary}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="hidden px-3 py-3 align-top text-[12px] text-slate-700 lg:table-cell">
                         {row.cancelledBy}
                       </td>
-                      <td className="max-w-[14rem] px-2 py-2 text-[11px] text-slate-800">{row.reason}</td>
-                      <td className="hidden max-w-[12rem] px-2 py-2 text-[10px] text-rose-800 xl:table-cell lg:px-3">
-                        {row.chargeSummary}
+                      <td className="max-w-[14rem] px-3 py-3 align-top">
+                        <p className="text-[12px] leading-snug text-slate-800">{row.reason}</p>
+                        {row.chargeSummary && row.chargeSummary !== '—' ? (
+                          <p className="mt-1 hidden text-[10px] font-medium text-rose-800 xl:block">
+                            {row.chargeSummary}
+                          </p>
+                        ) : null}
                       </td>
-                      <td className="px-2 py-2 text-right lg:px-3">
-                        <div className="flex flex-col items-end gap-1">
-                          <Link
-                            to={href}
-                            className="inline-flex min-h-[28px] items-center justify-center rounded-md bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-slate-800"
-                          >
-                            View
-                          </Link>
-                        </div>
+                      <td className="px-3 py-3 text-right align-top">
+                        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full sm:w-auto`}>
+                          View job
+                        </Link>
                       </td>
                     </tr>
                   )

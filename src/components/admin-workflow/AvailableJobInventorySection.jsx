@@ -23,12 +23,22 @@ export default function AvailableJobInventorySection({ quote, compact = false })
 
   return (
     <section className={compact ? '' : cardShell}>
-      <div className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${compact ? 'px-3 py-2.5 sm:px-4' : 'gap-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-slate-50/80 px-5 py-4 sm:px-6'}`}>
-        <div className="flex items-center gap-3">
+      <div className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${compact ? 'border-b border-slate-100 px-3 py-2.5 sm:px-4' : 'gap-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-slate-50/80 px-5 py-4 sm:px-6'}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           {compact ? null : <InventoryIcon />}
-          <div>
+          <div className="min-w-0">
             <h3 className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Inventory</h3>
-            {compact ? null : <p className="mt-0.5 text-sm font-semibold text-slate-800">Items & cubic capacity</p>}
+            {compact ? (
+              <p className="mt-0.5 text-[12px] font-semibold text-slate-700">
+                {summary.itemCount} item type{summary.itemCount === 1 ? '' : 's'}
+                <span className="text-slate-300"> · </span>
+                {summary.qtyTotal} item{summary.qtyTotal === 1 ? '' : 's'}
+                <span className="text-slate-300"> · </span>
+                {volumeText(summary.volumeLabel)}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-sm font-semibold text-slate-800">Items & cubic capacity</p>
+            )}
           </div>
         </div>
         {compact ? null : (
@@ -44,7 +54,7 @@ export default function AvailableJobInventorySection({ quote, compact = false })
           </p>
         ) : (
           <>
-            <SummaryStrip summary={summary} compact={compact} />
+            {compact ? null : <SummaryStrip summary={summary} compact={compact} />}
             <InventoryTable rows={rows} />
           </>
         )}
@@ -131,12 +141,12 @@ function InventoryTable({ rows }) {
       <div className="hidden overflow-x-auto rounded-xl border border-slate-200/90 bg-white shadow-sm ring-1 ring-slate-900/[0.03] md:block">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/95 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <tr className="border-b border-brand-100 bg-brand-50 text-[11px] font-bold uppercase tracking-wide text-slate-600">
               <th className="px-5 py-3.5">Item</th>
               <th className="w-16 px-4 py-3.5 text-right">Qty</th>
-              <th className="w-28 px-4 py-3.5 text-right">Per item</th>
-              <th className="w-28 px-4 py-3.5 text-right">Line volume</th>
-              <th className="px-5 py-3.5">Size / type</th>
+              <th className="w-28 px-4 py-3.5 text-right">Each (m³)</th>
+              <th className="w-28 px-4 py-3.5 text-right">Total (m³)</th>
+              <th className="px-5 py-3.5">Size</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

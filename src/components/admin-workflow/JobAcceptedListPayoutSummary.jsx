@@ -20,11 +20,8 @@ export default function JobAcceptedListPayoutSummary({ q, onUpdated, showEdit = 
 
   return (
     <>
-      <p className="text-[10px] leading-snug text-slate-700">
-        <span className="font-semibold text-slate-600">Driver pay:</span>{' '}
-        <span className="tabular-nums font-semibold text-violet-900">
-          {formatJobAcceptedMoney(payment.driverPayout)}
-        </span>
+      <p className="text-[14px] font-bold tabular-nums leading-none text-violet-900">
+        {formatJobAcceptedMoney(payment.driverPayout)}
       </p>
       {payment.manualPayoutOverride ? (
         <span className="mt-0.5 inline-flex rounded bg-violet-100 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-violet-900">

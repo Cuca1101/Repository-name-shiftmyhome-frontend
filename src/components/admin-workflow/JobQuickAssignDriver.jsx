@@ -31,7 +31,7 @@ export default function JobQuickAssignDriver({ quote, jobCountsByDriverId = {}, 
   const [okMsg, setOkMsg] = useState('')
 
   const btnClass = compact
-    ? 'inline-flex min-h-[34px] w-full items-center justify-center rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 disabled:opacity-50'
+    ? 'inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50'
     : 'inline-flex min-h-[40px] items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50'
 
   async function handleAssign(driver) {

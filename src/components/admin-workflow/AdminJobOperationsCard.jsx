@@ -23,29 +23,16 @@ import { getAutoMarketplaceCardBadge } from '../../lib/autoMarketplacePublish'
 import { resolveCustomerPaymentSummary } from '../../lib/customerPaymentSummary'
 import { resolveQuoteCollectionAddress, resolveQuoteDeliveryAddress } from '../../lib/quoteAddressResolve'
 import TruncatedAddressText from './TruncatedAddressText'
+import {
+  JobLocationCell,
+  JobPaymentCell,
+  cityFromAddress,
+  extractPostcode,
+} from './AdminJobListVisual'
 
 function money(n) {
   if (n == null || n === '') return '—'
   return `£${Number(n).toFixed(2)}`
-}
-
-/** @param {unknown} address */
-function extractPostcode(address) {
-  const s = String(address ?? '').trim()
-  const pc = s.match(/([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\s*$/i)
-  return pc ? pc[1].toUpperCase() : null
-}
-
-/** @param {unknown} address */
-function cityFromAddress(address) {
-  const s = String(address || '').trim()
-  if (!s) return '—'
-  const parts = s.split(',').map((p) => p.trim()).filter(Boolean)
-  if (parts.length >= 2) {
-    const candidate = parts[parts.length - 2]
-    if (candidate && !/^[A-Z]{1,2}\d/i.test(candidate)) return candidate
-  }
-  return parts[0] || '—'
 }
 
 /** @param {unknown} address */
@@ -252,7 +239,7 @@ function MarketplacePaymentStrip({ mpFin, compact = false }) {
 }
 
 const viewDetailsClass =
-  'inline-flex min-h-[36px] items-center justify-center rounded-lg bg-brand-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700'
+  'inline-flex min-h-[34px] items-center justify-center rounded-lg bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700'
 
 /**
  * @param {{
@@ -638,31 +625,94 @@ export default function AdminJobOperationsCard({
   }
 
   if (layoutMode === 'list') {
+    const collectionAddr = resolveQuoteCollectionAddress(q)
+    const deliveryAddr = resolveQuoteDeliveryAddress(q)
+    const moneyTotal =
+      displayFin.customerTotal != null ? money(displayFin.customerTotal) : '—'
+    const moneyPaid = money(displayFin.paid)
+    const moneyDue = displayFin.remaining != null ? money(displayFin.remaining) : '—'
+    const paymentStatusBadge =
+      cardVariant === 'available' || cardVariant === 'marketplace' ? (
+        <JobStatusBadge label={payBadge.label} tone={payBadge.tone} />
+      ) : null
+    const assignStatusBadge =
+      cardVariant === 'available' ? (
+        assign ? (
+          <JobStatusBadge label={assign.label} tone={assign.tone} />
+        ) : (
+          <JobStatusBadge label="Unassigned" tone="amber" />
+        )
+      ) : null
+
     return (
       <ClickableJobCard
         openDetailsHref={openDetailsHref}
         openLabel={`Open job ${ref}`}
-        className={`overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ${openDetailsHref ? 'cursor-pointer hover:border-slate-300' : ''} ${highlightClass}`.trim()}
+        className={`bg-white transition hover:bg-slate-50/80 ${openDetailsHref ? 'cursor-pointer' : ''} ${highlightClass}`.trim()}
       >
-        <div className="flex flex-col gap-3 p-3 sm:p-3.5 lg:flex-row lg:items-center lg:gap-4">
-          <JobIdentityColumn
-            q={q}
-            quoteRef={ref}
-            moveWhen={moveWhen}
-            arrival={arrival}
-            selectionCheckbox={selectionCheckbox}
-            keyBadges={keyBadges}
-            badgesDesktop={false}
-            isolateControls={Boolean(openDetailsHref)}
-          />
-          {routeColumn}
-          <div className="flex min-w-0 flex-col gap-2 lg:shrink-0 lg:gap-3">
-            {financeBlock}
-            {secondarySlot ? <div className="min-w-0">{secondarySlot}</div> : null}
+        <div className="flex flex-col gap-3 p-3 sm:p-3.5 lg:grid lg:grid-cols-[minmax(11rem,1.15fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.85fr)_minmax(7.5rem,0.9fr)_minmax(10rem,0.95fr)] lg:items-center lg:gap-3">
+          <div className="min-w-0">
+            {selectionCheckbox ? (
+              <div className={`mb-1.5 ${openDetailsHref ? 'pointer-events-auto' : ''}`}>{selectionCheckbox}</div>
+            ) : null}
+            <p className="truncate text-[13px] font-bold tracking-tight text-slate-900">{q.full_name || '—'}</p>
+            <p className="font-mono text-[11px] font-semibold text-slate-500">{ref}</p>
+            <p className="mt-1 truncate text-[11px] text-slate-600">{service}</p>
+            <p className="truncate text-[11px] text-slate-500">{volCrew}</p>
+            <div className="mt-1.5 flex flex-wrap gap-1 lg:hidden">
+              {paymentStatusBadge}
+              {assignStatusBadge}
+              {tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}
+              {visibleWarnings.slice(0, 2).map((b) => (
+                <JobStatusBadge key={b.label} label={b.label} tone={b.tone} />
+              ))}
+            </div>
+          </div>
+
+          <JobLocationCell address={collectionAddr} variant="collection" className="hidden lg:block" />
+          <JobLocationCell address={deliveryAddr} variant="delivery" className="hidden lg:block" />
+
+          <div className="min-w-0 space-y-1 lg:hidden">
+            <JobLocationCell address={collectionAddr} variant="collection" />
+            <JobLocationCell address={deliveryAddr} variant="delivery" />
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-slate-900">{moveWhen}</p>
+            {arrival && arrival !== '—' ? (
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{arrival}</p>
+            ) : null}
+            {metaChips}
+            {workflowRows.length > 0 ? <WorkflowHint rows={workflowRows} /> : null}
+            {marketplaceHints}
+            {marketplacePayoutMeta}
+          </div>
+
+          <div className="min-w-0">
+            {cardVariant === 'marketplace' && mpFin ? (
+              financeBlock
+            ) : (
+              <JobPaymentCell
+                total={moneyTotal}
+                paid={moneyPaid}
+                due={moneyDue}
+                badge={
+                  <div className="hidden flex-wrap gap-1 lg:flex">
+                    {paymentStatusBadge}
+                    {tipBadgeLabel ? <JobStatusBadge label={tipBadgeLabel} tone="emerald" /> : null}
+                  </div>
+                }
+              />
+            )}
+          </div>
+
+          <div className={`flex min-w-0 flex-col items-stretch gap-1.5 lg:items-end ${openDetailsHref ? 'pointer-events-auto' : ''}`.trim()}>
+            {assignStatusBadge ? <div className="hidden lg:block">{assignStatusBadge}</div> : null}
+            {secondarySlot ? <div className="min-w-0 w-full lg:max-w-[12rem]">{secondarySlot}</div> : null}
             <ViewDetailsWithBooked
               quoteId={id}
               q={q}
-              className="w-full"
+              className="w-full lg:w-auto"
               linkLabel={viewJobLabel}
               hideLink={cardVariant === 'available'}
             />

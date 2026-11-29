@@ -8,12 +8,7 @@ import { getFleetDriversCached } from '../../lib/adminFleetDrivers'
 import { tipBadgeForQuote } from '../../lib/jobTipBadge'
 import JobStatusBadge from './JobStatusBadge'
 import JobAcceptedListPayoutSummary from './JobAcceptedListPayoutSummary'
-
-function shortRoute(from, to, max = 36) {
-  const f = from.length > max ? `${from.slice(0, max - 1)}…` : from
-  const t = to.length > max ? `${to.slice(0, max - 1)}…` : to
-  return `${f} → ${t}`
-}
+import { JobLocationCell, JOB_PRIMARY_BTN } from './AdminJobListVisual'
 
 /**
  * @param {{
@@ -37,72 +32,61 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
   const moveDate = q.move_date ? formatDateUK(q.move_date) : '—'
   const service = String(q.service || q.service_type || '—')
   const volCrew = formatVolumeAndCrew(q)
+  const tip = tipBadgeForQuote(q)
 
   return (
     <tr className="group border-b border-slate-100 bg-white transition hover:bg-slate-50/90">
-      <td className="px-2 py-2 sm:px-3">
-        <Link to={href} className="block min-w-0 font-mono text-[11px] font-bold text-brand-700 hover:underline">
+      <td className="px-3 py-3 align-top">
+        <p className="truncate text-[13px] font-bold text-slate-900">{customer}</p>
+        <Link to={href} className="block font-mono text-[11px] font-semibold text-slate-500 hover:text-brand-700 hover:underline">
           {ref}
         </Link>
-        <p className="truncate text-xs font-semibold text-slate-900">{customer}</p>
-        {tipBadgeForQuote(q) ? (
-          <span className="mt-0.5 inline-flex rounded bg-emerald-100 px-1.5 py-px text-[10px] font-bold text-emerald-900">
-            {tipBadgeForQuote(q).label}
-          </span>
+        <p className="mt-1 truncate text-[11px] text-slate-600">{service}</p>
+        <p className="truncate text-[11px] text-slate-500">{volCrew}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <JobStatusBadge label={badge.label} tone={badge.tone} />
+          {tip ? <JobStatusBadge label={tip.label} tone="emerald" /> : null}
+        </div>
+        {journeyLabel ? (
+          <p className="mt-1 text-[10px] font-semibold leading-snug text-slate-600">{journeyLabel}</p>
         ) : null}
-        <p className="mt-0.5 text-[10px] text-slate-700 md:hidden">
-          <span className="font-semibold text-slate-600">Driver:</span>{' '}
-          <span className="font-semibold text-slate-900">{driver.name || driver.partner || '—'}</span>
-        </p>
-        <div className="mt-1 sm:hidden">
+        <div className="mt-2 space-y-1 md:hidden">
+          <JobLocationCell address={collection} variant="collection" />
+          <JobLocationCell address={delivery} variant="delivery" />
+        </div>
+        <div className="mt-2 sm:hidden">
           <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
         </div>
       </td>
-      <td className="hidden min-w-0 px-2 py-2 md:table-cell lg:px-3">
-        <Link to={href} className="block text-[11px] leading-snug text-slate-700 hover:text-slate-900" title={`${collection} → ${delivery}`}>
-          {shortRoute(collection, delivery, 42)}
-        </Link>
+      <td className="hidden px-3 py-3 align-top md:table-cell">
+        <JobLocationCell address={collection} variant="collection" />
       </td>
-      <td className="hidden min-w-[7rem] px-2 py-2 md:table-cell lg:px-3">
-        <p className="text-[11px] leading-snug text-slate-800">
-          <span className="font-semibold text-slate-600">Driver:</span>{' '}
-          <span className="font-semibold text-slate-900">{driver.name || (driver.partner ? driver.partner : '—')}</span>
-        </p>
+      <td className="hidden px-3 py-3 align-top md:table-cell">
+        <JobLocationCell address={delivery} variant="delivery" />
+      </td>
+      <td className="hidden min-w-[7rem] px-3 py-3 align-top sm:table-cell">
+        <p className="text-[12px] font-semibold text-slate-900">{moveDate}</p>
+        <p className="mt-0.5 truncate text-[11px] text-slate-500">{volCrew}</p>
+      </td>
+      <td className="hidden min-w-[8rem] px-3 py-3 align-top lg:table-cell">
+        <p className="truncate text-[12px] font-semibold text-slate-900">{driver.name || driver.partner || '—'}</p>
         {driver.phone ? (
-          <p className="truncate text-[10px] text-slate-500" title={driver.phone}>
+          <p className="mt-0.5 truncate text-[11px] text-slate-500" title={driver.phone}>
             {driver.phone}
           </p>
         ) : driver.email ? (
-          <p className="truncate text-[10px] text-slate-500" title={driver.email}>
+          <p className="mt-0.5 truncate text-[11px] text-slate-500" title={driver.email}>
             {driver.email}
           </p>
         ) : null}
       </td>
-      <td className="hidden px-2 py-2 sm:table-cell lg:px-3">
-        <p className="text-[11px] text-slate-800">{moveDate}</p>
-        <p className="truncate text-[10px] text-slate-500">{volCrew}</p>
-      </td>
-      <td className="hidden px-2 py-2 xl:table-cell lg:px-3">
-        <p className="truncate text-[11px] text-slate-600">{service}</p>
-      </td>
-      <td className="px-2 py-2 lg:px-3">
-        <JobStatusBadge label={badge.label} tone={badge.tone} />
-        {journeyLabel ? (
-          <p className="mt-1 text-[10px] font-semibold leading-snug text-slate-700">{journeyLabel}</p>
-        ) : null}
-      </td>
-      <td className="hidden min-w-[6.5rem] px-2 py-2 align-top sm:table-cell lg:px-3">
+      <td className="hidden min-w-[6.5rem] px-3 py-3 text-right align-top sm:table-cell">
         <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
       </td>
-      <td className="px-2 py-2 text-right align-top lg:px-3">
-        <div className="flex flex-col items-end gap-1">
-          <Link
-            to={href}
-            className="inline-flex min-h-[28px] items-center justify-center rounded-md bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-slate-800"
-          >
-            View
-          </Link>
-        </div>
+      <td className="px-3 py-3 text-right align-top">
+        <Link to={href} className={`${JOB_PRIMARY_BTN} w-full sm:w-auto`}>
+          View job
+        </Link>
       </td>
     </tr>
   )

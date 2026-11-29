@@ -80,3 +80,6 @@ verify_jwt = false
 
 [functions.send-cash-invoice]
 verify_jwt = true
+
+[functions.send-lead-price-correction]
+verify_jwt = false

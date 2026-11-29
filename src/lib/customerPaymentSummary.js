@@ -98,10 +98,10 @@ export function resolveCustomerPaymentSummary(quote, options = {}) {
   const fullyPaid = total != null && paid > 0 && paid + 0.009 >= total
 
   let label = 'Unpaid'
-  let tone = 'slate'
+  let tone = 'rose'
   if (paid <= 0) {
     label = 'Unpaid'
-    tone = 'slate'
+    tone = 'rose'
   } else if (fullyPaid) {
     label = 'Paid in full'
     tone = 'emerald'

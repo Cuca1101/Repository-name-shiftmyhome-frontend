@@ -92,21 +92,32 @@ export default function JobDispatchControlPanel({
   const onCompletedList = backHref.includes('/completed-jobs')
   const onAcceptedList = backHref.includes('/active-jobs')
   const accepted = onAcceptedList || onCompletedList
+  const editHref = !terminal && q?.id
+    ? `${onCompletedList ? '/admin/completed-jobs' : onAcceptedList ? '/admin/active-jobs' : '/admin/available-jobs'}/${q.id}/edit`
+    : ''
   const btn =
-    'inline-flex h-8 items-center justify-center rounded-md px-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40'
+    'inline-flex h-9 items-center justify-center rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40'
   const btnPrimary = `${btn} bg-emerald-600 text-white hover:bg-emerald-700`
-  const btnSecondary = accepted
-    ? `${btn} border border-slate-200 bg-white text-slate-800 hover:bg-slate-50`
-    : `${btn} border border-slate-600 bg-slate-800 text-white hover:bg-slate-700`
-  const btnGhost = accepted
-    ? `${btn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`
-    : `${btn} border border-slate-500/60 text-slate-100 hover:bg-slate-800`
-  const btnDanger = accepted
-    ? `${btn} border border-red-200 bg-white text-red-700 hover:bg-red-50`
-    : `${btn} border border-red-400/50 text-red-100 hover:bg-red-950/40`
+  const btnSecondary = `${btn} border border-slate-200 bg-white text-slate-800 hover:bg-slate-50`
+  const btnGhost = `${btn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`
+  const btnDanger = `${btn} border border-red-200 bg-white text-red-700 hover:bg-red-50`
+  const menuItem =
+    'block w-full rounded-md px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40'
+  const distanceDisplay = String(vm?.distanceDisplay || '').trim() || '—'
+  const crewOnly = (() => {
+    const m = String(volCrew || '').match(/(\d+)\s*people/i)
+    return m ? `${m[1]} people` : volCrew
+  })()
+  const volumeOnly = (() => {
+    const m = String(volCrew || '').match(/([\d.]+)\s*m³/i)
+    return m ? `${m[1]} m³` : '—'
+  })()
+  const hasDriver = Boolean(
+    String(q.assigned_driver_id || '').trim() || String(q.assigned_driver_name || overrides.assignedDriver || '').trim(),
+  )
 
-  const actions = (
-    <div className="flex w-full flex-wrap gap-1.5 sm:ml-auto sm:w-auto">
+  const primaryActions = (
+    <div className="flex flex-wrap items-center gap-1.5">
       {reopenAvailable ? (
         <>
           <button
@@ -127,23 +138,6 @@ export default function JobDispatchControlPanel({
           </button>
         </>
       ) : null}
-      <button type="button" disabled={terminal} onClick={onMarkComplete} className={btnPrimary}>
-        Complete
-      </button>
-      <button type="button" disabled={terminal} onClick={onMarkCompleteWithIssues} className={btnSecondary}>
-        Complete with issues
-      </button>
-      <button type="button" disabled={terminal} onClick={onCancelJob} className={btnDanger}>
-        Cancel job
-      </button>
-      <button
-        type="button"
-        disabled={terminal || resetBusy || !onResetDriverProgress}
-        onClick={onResetDriverProgress}
-        className={btnGhost}
-      >
-        {resetBusy ? 'Resetting…' : 'Reset driver progress'}
-      </button>
       <GenerateJobSheetButton
         quote={q}
         internalNotes={notesDraft}
@@ -151,113 +145,117 @@ export default function JobDispatchControlPanel({
         onSuccess={(msg) => onNotify?.(msg)}
         onError={(msg) => onNotify?.(msg)}
       />
-      {!terminal && q?.id ? (
-        <Link
-          to={`${onCompletedList ? '/admin/completed-jobs' : onAcceptedList ? '/admin/active-jobs' : '/admin/available-jobs'}/${q.id}/edit`}
-          className={btnGhost}
-        >
-          Edit Booking
+      {editHref ? (
+        <Link to={editHref} className={btnGhost}>
+          Edit booking
         </Link>
       ) : null}
-      {accepted ? null : (
+      {!hasDriver && !terminal ? (
+        <a href="#job-driver-assignment" className={`${btn} bg-brand-600 text-white hover:bg-brand-700`}>
+          Assign driver
+        </a>
+      ) : null}
+      {!accepted ? (
+        <SendRemainingBalanceEmailButton
+          quote={q}
+          className={`${btn} border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100`}
+          onSent={(msg) => onNotify?.(msg)}
+        />
+      ) : (
         <SendRemainingBalanceEmailButton
           quote={q}
           className={`${btn} border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100`}
           onSent={(msg) => onNotify?.(msg)}
         />
       )}
+      <details className="relative">
+        <summary
+          className={`${btnGhost} list-none cursor-pointer [&::-webkit-details-marker]:hidden`}
+          aria-label="More job actions"
+        >
+          ⋯
+        </summary>
+        <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+          <p className="px-2.5 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+            Job actions
+          </p>
+          <button type="button" disabled={terminal} onClick={onMarkComplete} className={menuItem}>
+            Complete
+          </button>
+          <button type="button" disabled={terminal} onClick={onMarkCompleteWithIssues} className={menuItem}>
+            Complete with issues
+          </button>
+          <button type="button" disabled={terminal} onClick={onCancelJob} className={`${menuItem} text-red-700`}>
+            Cancel job
+          </button>
+          <button
+            type="button"
+            disabled={terminal || resetBusy || !onResetDriverProgress}
+            onClick={onResetDriverProgress}
+            className={menuItem}
+          >
+            {resetBusy ? 'Resetting…' : 'Reset driver progress'}
+          </button>
+        </div>
+      </details>
     </div>
   )
 
+  const logistics = [
+    { label: 'Move date', value: moveDate },
+    { label: 'Time window', value: arrival && arrival !== '—' ? arrival : '—' },
+    { label: 'Crew', value: crewOnly },
+    { label: 'Volume', value: volumeOnly },
+    { label: 'Distance', value: distanceDisplay },
+  ]
+
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      {accepted ? (
-        <div className="border-b border-slate-200 bg-white px-3 py-3 sm:px-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <Link to={backHref} className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline">
-                ← {backLabel}
-              </Link>
-              <p className="mt-1 truncate text-base font-bold text-slate-900">{service}</p>
-              <p className="font-mono text-[11px] text-slate-500">{ref}</p>
-              <CustomerIdentitySummary email={q.email} kind={q.customer_kind} />
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+    <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)]">
+      <div className="border-b border-slate-200 bg-white px-3 py-3 sm:px-5 sm:py-4">
+        <Link to={backHref} className="text-xs font-semibold text-slate-500 hover:text-brand-700 hover:underline">
+          ← {backLabel}
+        </Link>
+        <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{service}</h1>
+            <p className="mt-0.5 font-mono text-[12px] font-semibold text-slate-500">
+              {ref}
+              {q.full_name ? ` · ${String(q.full_name)}` : ''}
+            </p>
+            <CustomerIdentitySummary email={q.email} kind={q.customer_kind} />
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <JobStatusBadge label={customerPayment.label} tone={customerPayment.tone} />
               {['paid', 'deposit_paid', 'unpaid', 'pending_payment'].includes(String(badge.label).toLowerCase()) ? null : (
                 <JobStatusBadge label={badge.label} tone={badge.tone} />
               )}
+              {!hasDriver ? <JobStatusBadge label="Unassigned" tone="amber" /> : null}
             </div>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Volume</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{volCrew}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Move date</p>
-              <p className="mt-0.5 text-sm font-semibold text-slate-900">{moveDate}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Paid</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">{money(customerPayment.paid)}</p>
-            </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Balance</p>
-              <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
-                {customerPayment.remaining != null ? money(customerPayment.remaining) : '—'}
-              </p>
-            </div>
-          </div>
-          <div className="mt-3">
-            <SendRemainingBalanceEmailButton
-              quote={q}
-              className={`${btn} border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100`}
-              onSent={(msg) => onNotify?.(msg)}
-            />
-          </div>
-          <div className="mt-3">{actions}</div>
+          {primaryActions}
         </div>
-      ) : (
-      <div className="border-b border-slate-700 bg-slate-900 px-3 py-2 text-white sm:px-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Link to={backHref} className="text-[11px] font-medium text-slate-300 hover:text-white hover:underline">
-            ← {backLabel}
-          </Link>
-          <span className="hidden text-slate-600 sm:inline" aria-hidden>
-            |
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold leading-tight">{service}</p>
-            <p className="font-mono text-[10px] text-slate-400">{ref}</p>
-            <CustomerIdentitySummary email={q.email} kind={q.customer_kind} tone="dark" />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
-            <span className="rounded bg-slate-800 px-2 py-0.5">{volCrew}</span>
-            <span className="rounded bg-slate-800 px-2 py-0.5">{moveDate}</span>
-            <span className="rounded bg-slate-800 px-2 py-0.5 tabular-nums">
-              Total {customerPayment.total != null ? money(customerPayment.total) : '—'} · Paid{' '}
-              {money(customerPayment.paid)} · Balance{' '}
-              {customerPayment.remaining != null ? money(customerPayment.remaining) : '—'}
-            </span>
-          </div>
-          <JobStatusBadge label={customerPayment.label} tone={customerPayment.tone} />
-          {['paid', 'deposit_paid', 'unpaid', 'pending_payment'].includes(String(badge.label).toLowerCase()) ? null : (
-            <JobStatusBadge label={badge.label} tone={badge.tone} />
-          )}
-          {actions}
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {logistics.map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2.5"
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{item.label}</p>
+              <p className="mt-0.5 text-sm font-semibold leading-snug text-slate-900">{item.value}</p>
+            </div>
+          ))}
         </div>
       </div>
-      )}
 
       {/* Assignment row */}
-      <JobDriverAssignmentPanel
-        quote={q}
-        linkedJob={linkedJob}
-        onApplied={onReload}
-        layout="dispatch"
-        disabled={terminal}
-      />
+      <div id="job-driver-assignment">
+        <JobDriverAssignmentPanel
+          quote={q}
+          linkedJob={linkedJob}
+          onApplied={onReload}
+          layout="dispatch"
+          disabled={terminal}
+        />
+      </div>
 
       {/* Map + timeline grid */}
       <div className="grid lg:grid-cols-[minmax(0,1fr)_11rem] xl:grid-cols-[minmax(0,1fr)_12.5rem]">

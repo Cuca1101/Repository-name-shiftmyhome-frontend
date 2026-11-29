@@ -108,10 +108,10 @@ function syncSessionWorkflowFromQuoteRow(quoteId, row) {
 function AdminCard({ title, children, className = '' }) {
   return (
     <section
-      className={`rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.06)] sm:p-6 ${className}`.trim()}
+      className={`rounded-xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.05)] sm:p-5 ${className}`.trim()}
     >
-      <h3 className="text-base font-semibold tracking-tight text-slate-900 sm:text-lg">{title}</h3>
-      <div className="mt-4">{children}</div>
+      <h3 className="text-sm font-bold tracking-tight text-slate-900 sm:text-base">{title}</h3>
+      <div className="mt-3">{children}</div>
     </section>
   )
 }
@@ -645,7 +645,7 @@ export default function AvailableJobDetails() {
   const listedOnMarketplace = mv === 'visible_in_marketplace'
 
   return (
-    <div className="mx-auto max-w-[90rem] space-y-3 px-2 pb-16 sm:px-4 lg:px-5">
+    <div className="mx-auto max-w-[90rem] space-y-3 px-2 pb-16 sm:px-4 lg:px-5" data-job-details-page>
       {toast ? (
         <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">{toast}</p>
       ) : null}
@@ -758,48 +758,78 @@ export default function AvailableJobDetails() {
             onReload={load}
             onNotify={showToast}
           />
-          <AdminJobQuoteDetailsPanel
-            quote={q}
-            jobId={photoJobId}
-            photoQuoteRef={photoQuoteRef}
-            linkedJob={linkedJob}
-            legacyPhotoFileNames={legacyPhotoFileNames}
-          />
-          {fullPageDispatch || tab === 'overview' ? (
-            <ServicePackageAllowanceCard
-              snapshot={q?.service_package_snapshot || q?.price_breakdown?.servicePackageSnapshot}
-            />
-          ) : null}
-          {fullPageDispatch || tab === 'overview' ? (
-            <AdminCard title="Driver extra charges (audit)">
-              <JobExtraChargesPanel
-                quoteId={q.id}
-                quoteRef={q.quote_ref || ''}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.9fr)] xl:items-start">
+            <div className="min-w-0 space-y-4">
+              <AdminJobQuoteDetailsPanel
+                quote={q}
+                jobId={photoJobId}
+                photoQuoteRef={photoQuoteRef}
+                linkedJob={linkedJob}
+                legacyPhotoFileNames={legacyPhotoFileNames}
               />
-            </AdminCard>
-          ) : null}
-          {!fullPageDispatch && tab === 'overview' ? (
-            <AdminCard title="Payment">
-              <JobAcceptedPayoutEditor q={q} onUpdated={load} />
-              {String(q.marketplace_visibility || '') === 'visible_in_marketplace' && marketplaceFinance ? (
-                <div className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
-                  <p>
-                    Marketplace commission{' '}
-                    {marketplaceFinance.deductionLabel && marketplaceFinance.deductionLabel !== '—'
-                      ? marketplaceFinance.deductionLabel
-                      : '—'}
-                    . This does not change the customer total or the balance remaining.
-                  </p>
-                  <p>
-                    Partner payout{' '}
-                    {marketplaceFinance.marketplacePayout != null
-                      ? money(marketplaceFinance.marketplacePayout)
-                      : '—'}
-                  </p>
-                </div>
+              {fullPageDispatch || tab === 'overview' ? (
+                <ServicePackageAllowanceCard
+                  snapshot={q?.service_package_snapshot || q?.price_breakdown?.servicePackageSnapshot}
+                />
               ) : null}
-            </AdminCard>
-          ) : null}
+              {fullPageDispatch || tab === 'overview' ? (
+                <AdminCard title="Driver extra charges">
+                  <JobExtraChargesPanel
+                    quoteId={q.id}
+                    quoteRef={q.quote_ref || ''}
+                  />
+                </AdminCard>
+              ) : null}
+            </div>
+            {!fullPageDispatch && tab === 'overview' ? (
+              <aside className="min-w-0 space-y-4 xl:sticky xl:top-4">
+                <AdminCard title="Payment summary">
+                  <JobAcceptedPayoutEditor q={q} onUpdated={load} />
+                  {String(q.marketplace_visibility || '') === 'visible_in_marketplace' && marketplaceFinance ? (
+                    <div className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                      <p>
+                        Marketplace commission{' '}
+                        {marketplaceFinance.deductionLabel && marketplaceFinance.deductionLabel !== '—'
+                          ? marketplaceFinance.deductionLabel
+                          : '—'}
+                        . This does not change the customer total or the balance remaining.
+                      </p>
+                      <p>
+                        Partner payout{' '}
+                        {marketplaceFinance.marketplacePayout != null
+                          ? money(marketplaceFinance.marketplacePayout)
+                          : '—'}
+                      </p>
+                    </div>
+                  ) : null}
+                </AdminCard>
+                <AdminCard title="Customer">
+                  <dl className="space-y-2 text-sm">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Name</dt>
+                      <dd className="font-semibold text-slate-900">{String(q.full_name || '—')}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Phone</dt>
+                      <dd className="text-slate-800">
+                        {q.phone ? (
+                          <a href={`tel:${String(q.phone).replace(/\s/g, '')}`} className="font-semibold text-brand-700 hover:underline">
+                            {String(q.phone)}
+                          </a>
+                        ) : (
+                          '—'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Email</dt>
+                      <dd className="break-all text-slate-800">{String(q.email || '—')}</dd>
+                    </div>
+                  </dl>
+                </AdminCard>
+              </aside>
+            ) : null}
+          </div>
           {fullPageDispatch && q?.id ? (
             <CustomerEmailsBlock
               q={q}

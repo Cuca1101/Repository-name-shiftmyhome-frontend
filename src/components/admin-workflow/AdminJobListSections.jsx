@@ -1,14 +1,18 @@
 import { Fragment } from 'react'
 import { groupJobsByMoveDate } from '../../lib/adminJobMoveDateGroups'
+import { JOB_TABLE_HEAD_ROW, JOB_TABLE_SHELL } from './AdminJobListVisual'
 
-const LIST_HEADER = (
+const AVAILABLE_LIST_HEADER = (
   <div
-    className="mb-2 hidden rounded-lg border border-slate-200/80 bg-slate-50/90 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500 lg:grid lg:grid-cols-[minmax(0,14rem)_1fr_auto] lg:items-center lg:gap-4"
+    className={`hidden px-3 py-2.5 lg:grid lg:grid-cols-[minmax(11rem,1.15fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(7rem,0.85fr)_minmax(7.5rem,0.9fr)_minmax(10rem,0.95fr)] lg:items-center lg:gap-3 ${JOB_TABLE_HEAD_ROW}`}
     aria-hidden
   >
-    <span>Customer & move</span>
-    <span>Route & service</span>
-    <span className="text-right">Finance & action</span>
+    <span>Job</span>
+    <span>Collection</span>
+    <span>Delivery</span>
+    <span>Move</span>
+    <span>Payment</span>
+    <span className="text-right">Action</span>
   </div>
 )
 
@@ -43,12 +47,14 @@ export default function AdminJobListSections({
       {sections.map((section) => (
         <section key={section.key} className="min-w-0">
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">{section.label}</h3>
-          {showListColumnHeader ? LIST_HEADER : null}
-          <ul className="flex min-w-0 flex-col gap-2">
-            {section.jobs.map((q) => (
-              <Fragment key={String(q.id)}>{renderJob(q)}</Fragment>
-            ))}
-          </ul>
+          <div className={JOB_TABLE_SHELL}>
+            {showListColumnHeader ? AVAILABLE_LIST_HEADER : null}
+            <ul className="flex min-w-0 flex-col divide-y divide-slate-100">
+              {section.jobs.map((q) => (
+                <Fragment key={String(q.id)}>{renderJob(q)}</Fragment>
+              ))}
+            </ul>
+          </div>
         </section>
       ))}
     </div>
