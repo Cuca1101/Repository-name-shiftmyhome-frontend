@@ -107,10 +107,10 @@ export function resolveCustomerPaymentSummary(quote, options = {}) {
     tone = 'emerald'
   } else if ((status === 'deposit_paid' || type === 'deposit') && extraSum <= 0) {
     label = 'Deposit paid'
-    tone = 'orange'
+    tone = 'emerald'
   } else {
     label = 'Partially paid'
-    tone = 'orange'
+    tone = 'amber'
   }
 
   return { total, paid, remaining, label, tone }

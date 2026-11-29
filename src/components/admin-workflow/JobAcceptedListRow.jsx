@@ -37,12 +37,13 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
   return (
     <tr className="group border-b border-slate-100 bg-white transition hover:bg-slate-50/90">
       <td className="px-3 py-3 align-top">
-        <p className="truncate text-[13px] font-bold text-slate-900">{customer}</p>
-        <Link to={href} className="block font-mono text-[11px] font-semibold text-slate-500 hover:text-brand-700 hover:underline">
+        <p className="truncate text-[14px] font-bold text-slate-900">{customer}</p>
+        <Link to={href} className="block font-mono text-[12px] font-bold text-brand-600 hover:underline">
           {ref}
         </Link>
-        <p className="mt-1 truncate text-[11px] text-slate-600">{service}</p>
-        <p className="truncate text-[11px] text-slate-500">{volCrew}</p>
+        <p className="mt-1 truncate text-[11px] text-slate-500">
+          {[service, volCrew].filter((part) => part && part !== '—').join(' · ')}
+        </p>
         <div className="mt-1.5 flex flex-wrap gap-1">
           <JobStatusBadge label={badge.label} tone={badge.tone} />
           {tip ? <JobStatusBadge label={tip.label} tone="emerald" /> : null}

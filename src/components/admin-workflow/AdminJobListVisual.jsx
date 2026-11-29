@@ -5,21 +5,25 @@
 
 import TruncatedAddressText from './TruncatedAddressText'
 
+/** Shared 6-column grid used by Available list header + rows (matches mockup). */
+export const AVAILABLE_JOB_ROW_GRID =
+  'md:grid md:grid-cols-[minmax(12rem,1.2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(7.5rem,0.85fr)_minmax(8rem,0.95fr)_minmax(9.5rem,0.9fr)] md:items-center md:gap-3'
+
 /** Pale-blue table header row classes (mockup). */
 export const JOB_TABLE_HEAD_ROW =
-  'border-b border-brand-100 bg-brand-50 text-left text-[10px] font-bold uppercase tracking-wide text-slate-600'
+  'border-b border-brand-100/90 bg-[#E8F1FF] text-left text-[10px] font-bold uppercase tracking-wide text-slate-600'
 
 /** White card shell wrapping job tables / compact lists. */
 export const JOB_TABLE_SHELL =
-  'overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+  'overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]'
 
 /** Primary list CTA (Assign driver / View job). */
 export const JOB_PRIMARY_BTN =
-  'inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50'
+  'inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 disabled:opacity-50'
 
 /** Secondary outline button. */
 export const JOB_OUTLINE_BTN =
-  'inline-flex min-h-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50'
+  'inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50'
 
 /**
  * @param {unknown} address
@@ -68,13 +72,13 @@ export function JobLocationCell({ address, variant = 'collection', className = '
   const city = cityFromAddress(address)
   const pc = extractPostcode(address)
   const street = streetFromAddress(address)
-  const titleTone = variant === 'delivery' ? 'text-sky-800' : 'text-emerald-800'
+  const titleTone = variant === 'delivery' ? 'text-sky-700' : 'text-emerald-700'
   const headline =
     city !== '—' && pc ? `${city} · ${pc}` : pc || (city !== '—' ? city : '—')
 
   return (
     <div className={`min-w-0 ${className}`.trim()}>
-      <p className={`truncate text-[12px] font-bold leading-snug ${titleTone}`}>{headline}</p>
+      <p className={`truncate text-[13px] font-bold leading-snug ${titleTone}`}>{headline}</p>
       {street ? (
         <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500" title={String(address || '')}>
           <TruncatedAddressText address={street} maxLen={56} className="inline" />
@@ -85,7 +89,7 @@ export function JobLocationCell({ address, variant = 'collection', className = '
 }
 
 /**
- * Compact payment stack for list rows.
+ * Compact payment stack for list rows (mockup: Total / Paid / Due).
  * @param {{
  *   total: string,
  *   paid: string,
@@ -97,12 +101,18 @@ export function JobLocationCell({ address, variant = 'collection', className = '
 export function JobPaymentCell({ total, paid, due, badge = null, className = '' }) {
   return (
     <div className={`min-w-0 ${className}`.trim()}>
-      <p className="text-[15px] font-bold tabular-nums leading-none text-brand-700">{total}</p>
-      <p className="mt-1 text-[11px] leading-snug text-slate-600">
-        Paid <span className="font-semibold tabular-nums text-slate-800">{paid}</span>
-        <span className="text-slate-300"> · </span>
-        Due <span className="font-semibold tabular-nums text-slate-800">{due}</span>
-      </p>
+      <p className="text-[16px] font-bold tabular-nums leading-none text-brand-600">{total}</p>
+      <div className="mt-1.5 space-y-0.5 text-[11px] leading-snug text-slate-600">
+        <p>
+          Total <span className="font-semibold tabular-nums text-slate-800">{total}</span>
+        </p>
+        <p>
+          Paid <span className="font-semibold tabular-nums text-slate-800">{paid}</span>
+        </p>
+        <p>
+          Due <span className="font-semibold tabular-nums text-slate-800">{due}</span>
+        </p>
+      </div>
       {badge ? <div className="mt-1.5">{badge}</div> : null}
     </div>
   )
@@ -115,7 +125,7 @@ export function JobPaymentCell({ total, paid, due, badge = null, className = '' 
 export function JobDriverPayCell({ amount, hint = null, className = '' }) {
   return (
     <div className={`min-w-0 ${className}`.trim()}>
-      <p className="text-[14px] font-bold tabular-nums text-violet-900">{amount}</p>
+      <p className="text-[15px] font-bold tabular-nums text-violet-700">{amount}</p>
       {hint}
     </div>
   )

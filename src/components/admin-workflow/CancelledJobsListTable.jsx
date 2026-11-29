@@ -62,15 +62,16 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                   return (
                     <tr key={String(q.id)} className="border-b border-slate-100 bg-white hover:bg-slate-50/90">
                       <td className="px-3 py-3 align-top">
-                        <p className="truncate text-[13px] font-bold text-slate-900">{row.customer}</p>
+                        <p className="truncate text-[14px] font-bold text-slate-900">{row.customer}</p>
                         <Link
                           to={href}
-                          className="block font-mono text-[11px] font-semibold text-slate-500 hover:text-brand-700 hover:underline"
+                          className="block font-mono text-[12px] font-bold text-brand-600 hover:underline"
                         >
                           {row.quoteRef}
                         </Link>
-                        <p className="mt-1 truncate text-[11px] text-slate-600">{service}</p>
-                        <p className="truncate text-[11px] text-slate-500">{volCrew}</p>
+                        <p className="mt-1 truncate text-[11px] text-slate-500">
+                          {[service, volCrew].filter((part) => part && part !== '—').join(' · ')}
+                        </p>
                         <div className="mt-1.5">
                           <JobStatusBadge label="Cancelled" tone="rose" />
                         </div>
