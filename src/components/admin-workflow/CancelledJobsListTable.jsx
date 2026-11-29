@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { groupJobsByMoveDate } from '../../lib/adminJobMoveDateGroups'
 import { findLinkedJobForQuote } from '../../lib/adminWorkflowFilters'
 import { cancelledJobDisplayFields } from '../../lib/adminTerminalJobsDisplay'
@@ -11,6 +11,7 @@ import {
   JOB_TABLE_HEAD_ROW,
   JOB_TABLE_SHELL,
   JobLocationCell,
+  jobRowOpenProps,
 } from './AdminJobListVisual'
 
 const TABLE_HEAD = (
@@ -36,6 +37,7 @@ const TABLE_HEAD = (
  * }} props
  */
 export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
+  const navigate = useNavigate()
   const sections = groupJobsByMoveDate(quotes)
 
   return (
@@ -60,7 +62,11 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                   const service = String(q.service || q.service_type || '—')
                   const volCrew = formatVolumeAndCrew(q)
                   return (
-                    <tr key={String(q.id)} className="border-b border-slate-100 bg-white hover:bg-slate-50/90">
+                    <tr
+                      key={String(q.id)}
+                      className="cursor-pointer border-b border-slate-100 bg-white hover:bg-[#F8FBFF]"
+                      {...jobRowOpenProps(navigate, href)}
+                    >
                       <td className="px-3 py-3 align-top">
                         <p className="truncate text-[14px] font-bold text-slate-900">{row.customer}</p>
                         <Link

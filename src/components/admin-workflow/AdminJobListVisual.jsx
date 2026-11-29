@@ -5,6 +5,34 @@
 
 import TruncatedAddressText from './TruncatedAddressText'
 
+/**
+ * Make a whole job row / card open details on click or Enter/Space.
+ * Skips interactive controls (links, buttons, inputs, Edit payout, etc.).
+ * @param {(to: string) => void} navigate
+ * @param {string} href
+ */
+export function jobRowOpenProps(navigate, href) {
+  const to = String(href || '').trim()
+  return {
+    role: 'link',
+    tabIndex: 0,
+    'aria-label': 'Open job details',
+    onClick: (event) => {
+      if (!to || event.defaultPrevented) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('a, button, input, select, textarea, label, [data-row-stop]')) return
+      navigate(to)
+    },
+    onKeyDown: (event) => {
+      if (!to) return
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      navigate(to)
+    },
+  }
+}
+
 /** Shared 6-column grid used by Available list header + rows (matches mockup). */
 export const AVAILABLE_JOB_ROW_GRID =
   'md:grid md:grid-cols-[minmax(12rem,1.2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(7.5rem,0.85fr)_minmax(8rem,0.95fr)_minmax(9.5rem,0.9fr)] md:items-center md:gap-3'

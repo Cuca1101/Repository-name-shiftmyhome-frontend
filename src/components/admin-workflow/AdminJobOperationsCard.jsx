@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { formatDateUK } from '../../lib/formatDateDisplay'
 import { formatAdminJobBookedLine } from '../../lib/adminJobBookedAt'
 import {
@@ -29,6 +29,7 @@ import {
   JobPaymentCell,
   cityFromAddress,
   extractPostcode,
+  jobRowOpenProps,
 } from './AdminJobListVisual'
 
 function money(n) {
@@ -357,16 +358,15 @@ function WorkflowHint({ rows }) {
 }
 
 function ClickableJobCard({ className, openDetailsHref, openLabel, children }) {
+  const navigate = useNavigate()
+  const href = String(openDetailsHref || '').trim()
   return (
-    <li className={`relative ${className}`.trim()}>
-      {openDetailsHref ? (
-        <Link
-          to={openDetailsHref}
-          aria-label={openLabel}
-          className="absolute inset-0 z-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-        />
-      ) : null}
-      <div className={openDetailsHref ? 'relative z-10 pointer-events-none' : undefined}>{children}</div>
+    <li
+      className={`relative ${href ? 'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600' : ''} ${className}`.trim()}
+      {...(href ? jobRowOpenProps(navigate, href) : {})}
+      aria-label={href ? openLabel : undefined}
+    >
+      {children}
     </li>
   )
 }
@@ -655,9 +655,7 @@ export default function AdminJobOperationsCard({
       >
         <div className={`flex flex-col gap-3 px-4 py-3.5 ${AVAILABLE_JOB_ROW_GRID}`}>
           <div className="min-w-0">
-            {selectionCheckbox ? (
-              <div className={`mb-1.5 ${openDetailsHref ? 'pointer-events-auto' : ''}`}>{selectionCheckbox}</div>
-            ) : null}
+            {selectionCheckbox ? <div className="mb-1.5" data-row-stop>{selectionCheckbox}</div> : null}
             <p className="truncate text-[14px] font-bold tracking-tight text-slate-900">{q.full_name || '—'}</p>
             <p className="font-mono text-[12px] font-bold text-brand-600">{ref}</p>
             {serviceLine ? (
@@ -710,9 +708,13 @@ export default function AdminJobOperationsCard({
             )}
           </div>
 
-          <div className={`flex min-w-0 flex-col items-stretch gap-1.5 md:items-end ${openDetailsHref ? 'pointer-events-auto' : ''}`.trim()}>
+          <div className="flex min-w-0 flex-col items-stretch gap-1.5 md:items-end">
             {assignStatusBadge ? <div className="hidden md:block">{assignStatusBadge}</div> : null}
-            {secondarySlot ? <div className="min-w-0 w-full md:max-w-[11.5rem]">{secondarySlot}</div> : null}
+            {secondarySlot ? (
+              <div className="min-w-0 w-full md:max-w-[11.5rem]" data-row-stop>
+                {secondarySlot}
+              </div>
+            ) : null}
             <ViewDetailsWithBooked
               quoteId={id}
               q={q}

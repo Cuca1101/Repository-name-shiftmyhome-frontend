@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { formatDateUK } from '../../lib/formatDateDisplay'
 import { formatVolumeAndCrew } from '../../lib/quoteJobAdminModel'
 import { confirmedJourneyLabel, dispatchWorkflowBadge } from '../../lib/jobDispatchTimeline'
@@ -8,7 +8,7 @@ import { getFleetDriversCached } from '../../lib/adminFleetDrivers'
 import { tipBadgeForQuote } from '../../lib/jobTipBadge'
 import JobStatusBadge from './JobStatusBadge'
 import JobAcceptedListPayoutSummary from './JobAcceptedListPayoutSummary'
-import { JobLocationCell, JOB_PRIMARY_BTN } from './AdminJobListVisual'
+import { JobLocationCell, JOB_PRIMARY_BTN, jobRowOpenProps } from './AdminJobListVisual'
 
 /**
  * @param {{
@@ -18,6 +18,7 @@ import { JobLocationCell, JOB_PRIMARY_BTN } from './AdminJobListVisual'
  * }} props
  */
 export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
+  const navigate = useNavigate()
   const id = String(q.id || '')
   const href = `/admin/active-jobs/${encodeURIComponent(id)}`
   const ref = String(q.quote_ref || id.slice(0, 8))
@@ -35,7 +36,10 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
   const tip = tipBadgeForQuote(q)
 
   return (
-    <tr className="group border-b border-slate-100 bg-white transition hover:bg-slate-50/90">
+    <tr
+      className="group cursor-pointer border-b border-slate-100 bg-white transition hover:bg-[#F8FBFF]"
+      {...jobRowOpenProps(navigate, href)}
+    >
       <td className="px-3 py-3 align-top">
         <p className="truncate text-[14px] font-bold text-slate-900">{customer}</p>
         <Link to={href} className="block font-mono text-[12px] font-bold text-brand-600 hover:underline">
@@ -55,7 +59,7 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
           <JobLocationCell address={collection} variant="collection" />
           <JobLocationCell address={delivery} variant="delivery" />
         </div>
-        <div className="mt-2 sm:hidden">
+        <div className="mt-2 sm:hidden" data-row-stop>
           <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
         </div>
       </td>
@@ -81,7 +85,7 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
           </p>
         ) : null}
       </td>
-      <td className="hidden min-w-[6.5rem] px-3 py-3 text-right align-top sm:table-cell">
+      <td className="hidden min-w-[6.5rem] px-3 py-3 text-right align-top sm:table-cell" data-row-stop>
         <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
       </td>
       <td className="px-3 py-3 text-right align-top">
