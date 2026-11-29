@@ -9,12 +9,7 @@ import {
   resolveFinancials,
 } from '../../lib/quoteJobAdminModel'
 import { mergedAdminWorkflowForQuote } from '../../lib/quoteAdminWorkflowMerge'
-import {
-  getAvailableJobWarningBadges,
-  getMarketplaceJobWarningBadges,
-  isAvailableCardJobInTwoDays,
-  isAvailableCardJobStartingSoon,
-} from '../../lib/adminJobWarningBadges'
+import { getAvailableJobWarningBadges, getMarketplaceJobWarningBadges } from '../../lib/adminJobWarningBadges'
 import { getMarketplaceFinancePresentation } from '../../lib/marketplaceQuoteFinance'
 import { PAYOUT_FIXED_FROM_AVAILABLE_LABEL } from '../../lib/marketplacePayoutDisplay'
 import {
@@ -483,18 +478,9 @@ export default function AdminJobOperationsCard({
     </div>
   )
 
-  const urgentTomorrow = cardVariant === 'available' && isAvailableCardJobStartingSoon(q)
-  const urgentTwoDays = cardVariant === 'available' && isAvailableCardJobInTwoDays(q)
-  const urgentClass = urgentTomorrow
-    ? 'border-l-4 border-l-red-500 bg-red-50/50 hover:bg-red-50/80'
-    : urgentTwoDays
-      ? 'border-l-4 border-l-amber-500 bg-amber-50/50 hover:bg-amber-50/80'
-      : visibleWarnings.some((b) => b.tone === 'red')
-        ? 'border-l-4 border-l-red-500 bg-red-50/40'
-        : ''
   const highlightClass = highlight
     ? 'ring-2 ring-emerald-400/90 bg-emerald-50/40 animate-[available-job-highlight_2s_ease-out_1]'
-    : urgentClass
+    : ''
 
   const depositPaid = cardVariant === 'available' && customerPayment?.label === 'Deposit paid'
   const paidInFull = cardVariant === 'available' && customerPayment?.label === 'Paid in full'
@@ -675,7 +661,7 @@ export default function AdminJobOperationsCard({
       <ClickableJobCard
         openDetailsHref={openDetailsHref}
         openLabel={`Open job ${ref}`}
-        className={`transition ${highlightClass || 'bg-white hover:bg-[#F8FBFF]'} ${openDetailsHref ? 'cursor-pointer' : ''}`.trim()}
+        className={`bg-white transition hover:bg-[#F8FBFF] ${openDetailsHref ? 'cursor-pointer' : ''} ${highlightClass}`.trim()}
       >
         {/* Mobile + tablet: stacked compact card */}
         <div className="space-y-3 px-3 py-3 sm:px-4 sm:py-3.5 lg:hidden">
