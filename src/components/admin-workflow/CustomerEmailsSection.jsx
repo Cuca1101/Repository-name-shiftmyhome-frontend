@@ -243,7 +243,7 @@ export default function CustomerEmailsSection({ quote, forceOpen = false, childr
       <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
         <p className="text-sm font-semibold text-slate-900">Invoice</p>
         <p className="mt-1 text-xs text-slate-600">
-          Download the invoice for this job. Cash invoices are emailed when the driver marks the job completed. Card invoices are emailed when the balance reaches zero.
+          Download the invoice for this job. Cash, card, and bank-transfer invoices are emailed automatically when the job is marked completed and the balance is cleared. Online Stripe full payments still send the receipt at checkout.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button

@@ -243,8 +243,34 @@ assert(
 assert(
   completionInvoiceEligibility({ ...paidOneSeventy, completed_at: '2026-11-16T16:12:25Z', status: 'completed' }, [
     { method: 'card', amount: 170 },
-  ]).reason === 'not_cash',
-  'completing a card job does not use the cash completion invoice',
+  ]).ok,
+  'completing a settled card job emails the invoice',
+)
+assert(
+  completionInvoiceEligibility(
+    { ...bankPaid, completed_at: '2026-11-16T16:12:25Z', status: 'completed' },
+    bankRows,
+  ).ok,
+  'completing a settled bank transfer job emails the invoice',
+)
+assert(
+  completionInvoiceEligibility(
+    { ...paidOneSeventy, payment_type: null, completed_at: '2026-11-16T16:12:25Z', status: 'completed' },
+    [],
+  ).ok,
+  'completing a settled booking with no payment_type still emails the invoice',
+)
+assert(
+  completionInvoiceEligibility(
+    {
+      ...paidOneSeventy,
+      completed_at: '2026-11-16T16:12:25Z',
+      status: 'completed',
+      payment_confirmation_email_sent_at: '2026-11-16T10:00:00Z',
+    },
+    [{ method: 'card', amount: 170 }],
+  ).reason === 'already_sent',
+  'a Stripe checkout receipt is not emailed again at completion',
 )
 
 const cardQuote = {
@@ -254,14 +280,32 @@ const cardQuote = {
   remaining_balance: 0,
   amount_paid: 170,
 }
-assert(cardSettledInvoiceEligibility(cardQuote, [{ method: 'card', amount: 170 }]).ok, 'a card payment with a zero balance is invoiced')
 assert(
-  cardSettledInvoiceEligibility({ ...cardQuote, remaining_balance: 40 }, []).reason === 'balance_remaining',
+  cardSettledInvoiceEligibility(cardQuote, [{ method: 'card', amount: 170 }]).reason === 'not_completed',
+  'a card payment before completion does not invoice yet',
+)
+assert(
+  cardSettledInvoiceEligibility(
+    { ...cardQuote, completed_at: '2026-11-16T16:12:25Z', status: 'completed' },
+    [{ method: 'card', amount: 170 }],
+  ).ok,
+  'a card payment with a zero balance is invoiced after completion',
+)
+assert(
+  cardSettledInvoiceEligibility({ ...cardQuote, completed_at: '2026-11-16T16:12:25Z', status: 'completed', remaining_balance: 40 }, []).reason ===
+    'balance_remaining',
   'a card booking with a balance is not invoiced',
 )
 assert(
-  cardSettledInvoiceEligibility({ ...cardQuote, payment_confirmation_email_sent_at: '2026-11-16T12:00:00Z' }, []).reason ===
-    'already_sent',
+  cardSettledInvoiceEligibility(
+    {
+      ...cardQuote,
+      completed_at: '2026-11-16T16:12:25Z',
+      status: 'completed',
+      payment_confirmation_email_sent_at: '2026-11-16T12:00:00Z',
+    },
+    [],
+  ).reason === 'already_sent',
   'a Stripe receipt is not emailed a second time',
 )
 assert(cardSettledInvoiceEligibility(completedCash, [{ method: 'cash', amount: 180 }]).reason === 'not_card', 'cash is not treated as a card invoice')

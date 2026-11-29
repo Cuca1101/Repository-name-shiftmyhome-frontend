@@ -127,16 +127,28 @@ export function cashInvoiceEligibility(quote, collections) {
   return { ok: true, cashRows, kind: 'cash' }
 }
 
-/** Cash invoice when the driver has marked the job completed and the cash balance is cleared. */
-export function completionInvoiceEligibility(quote, collections) {
-  const completed =
+function jobIsCompleted(quote) {
+  return (
     Boolean(quote?.completed_at) ||
     String(quote?.status || '').toLowerCase() === 'completed' ||
     String(quote?.operational_status || '').toLowerCase() === 'completed'
-  if (!completed) return { ok: false, reason: 'not_completed' }
+  )
+}
+
+/**
+ * Invoice when the job is marked completed and the balance is cleared.
+ * Cash, card, and bank transfer all wait for completion (unless Stripe already emailed a receipt).
+ */
+export function completionInvoiceEligibility(quote, collections) {
+  if (!jobIsCompleted(quote)) return { ok: false, reason: 'not_completed' }
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
-  if (invoiceKind(quote, collections) !== 'cash') return { ok: false, reason: 'not_cash' }
-  return { ok: true, kind: 'cash' }
+  if (quote?.payment_confirmation_email_sent_at) return { ok: false, reason: 'already_sent' }
+  const kind = invoiceKind(quote, collections)
+  if (kind === 'cash') return { ok: true, kind: 'cash' }
+  if (amountRecorded(quote, collections) <= 0) return { ok: false, reason: 'not_paid' }
+  if (kind === 'bank_transfer') return { ok: true, kind: 'bank_transfer' }
+  if (kind === 'card' || kind === 'paid') return { ok: true, kind: 'card' }
+  return { ok: true, kind: kind || 'card' }
 }
 
 /**
@@ -154,14 +166,16 @@ export function balanceSettledInvoiceEligibility(quote, collections) {
   return { ok: true, kind: 'card' }
 }
 
-/** Card invoice once the balance is zero. A Stripe receipt already sent is not sent again. */
+/** Driver-collected card: same as completion — only after the job is marked completed. */
 export function cardSettledInvoiceEligibility(quote, collections) {
+  if (!jobIsCompleted(quote)) return { ok: false, reason: 'not_completed' }
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
   if (quote?.payment_confirmation_email_sent_at) return { ok: false, reason: 'already_sent' }
   const kind = invoiceKind(quote, collections)
   if (kind === 'cash' || kind === 'bank_transfer') return { ok: false, reason: 'not_card' }
   const card =
     kind === 'card' ||
+    kind === 'paid' ||
     String(quote?.payment_type || '').toLowerCase() === 'full' ||
     Boolean(String(quote?.stripe_payment_intent_id || '').trim())
   if (!card) return { ok: false, reason: 'not_card' }
