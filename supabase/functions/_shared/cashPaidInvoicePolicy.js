@@ -136,29 +136,33 @@ function jobIsCompleted(quote) {
 }
 
 /**
- * Invoice when the job is marked completed and the balance is cleared.
- * Cash, card, and bank transfer all wait for completion (unless Stripe already emailed a receipt).
+ * Cash / bank / mixed (card deposit + cash remainder): invoice when completed and settled.
+ * Pure card paid in full is handled immediately by the card / balance paths instead.
  */
 export function completionInvoiceEligibility(quote, collections) {
   if (!jobIsCompleted(quote)) return { ok: false, reason: 'not_completed' }
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
-  if (quote?.payment_confirmation_email_sent_at) return { ok: false, reason: 'already_sent' }
   const kind = invoiceKind(quote, collections)
   if (kind === 'cash') return { ok: true, kind: 'cash' }
+  if (kind === 'bank_transfer') {
+    if (amountRecorded(quote, collections) <= 0) return { ok: false, reason: 'not_paid' }
+    return { ok: true, kind: 'bank_transfer' }
+  }
+  // Pure card: only as a backup if the immediate card invoice never went out.
+  if (quote?.payment_confirmation_email_sent_at) return { ok: false, reason: 'already_sent' }
   if (amountRecorded(quote, collections) <= 0) return { ok: false, reason: 'not_paid' }
-  if (kind === 'bank_transfer') return { ok: true, kind: 'bank_transfer' }
   if (kind === 'card' || kind === 'paid') return { ok: true, kind: 'card' }
   return { ok: true, kind: kind || 'card' }
 }
 
 /**
- * Paid-in-full invoice after a Stripe balance/remaining payment.
- * Covers deposit → balance, and phone/admin bookings where payment_type was never set
- * but the customer paid the outstanding amount via the balance link.
- * Bookings already paid in full at checkout use the Stripe confirmation invoice instead.
+ * Stripe remaining-balance payment paid in full with card → invoice immediately.
+ * If any cash was collected, wait for the cash completion rule instead.
  */
 export function balanceSettledInvoiceEligibility(quote, collections) {
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
+  const kind = invoiceKind(quote, collections)
+  if (kind === 'cash' || kind === 'bank_transfer') return { ok: false, reason: 'not_card' }
   const type = String(quote?.payment_type || '').toLowerCase()
   if (type === 'full') return { ok: false, reason: 'not_deposit' }
   if (type === 'cash' || type === 'bank_transfer') return { ok: false, reason: 'not_card' }
@@ -166,9 +170,11 @@ export function balanceSettledInvoiceEligibility(quote, collections) {
   return { ok: true, kind: 'card' }
 }
 
-/** Driver-collected card: same as completion — only after the job is marked completed. */
+/**
+ * Paid in full with card (no cash / bank remainder) → invoice immediately.
+ * Card deposit + cash remainder uses the cash completion rule.
+ */
 export function cardSettledInvoiceEligibility(quote, collections) {
-  if (!jobIsCompleted(quote)) return { ok: false, reason: 'not_completed' }
   if (!balanceIsSettled(quote?.remaining_balance)) return { ok: false, reason: 'balance_remaining' }
   if (quote?.payment_confirmation_email_sent_at) return { ok: false, reason: 'already_sent' }
   const kind = invoiceKind(quote, collections)

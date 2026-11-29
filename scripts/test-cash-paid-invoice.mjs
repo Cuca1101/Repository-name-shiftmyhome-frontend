@@ -244,7 +244,7 @@ assert(
   completionInvoiceEligibility({ ...paidOneSeventy, completed_at: '2026-11-16T16:12:25Z', status: 'completed' }, [
     { method: 'card', amount: 170 },
   ]).ok,
-  'completing a settled card job emails the invoice',
+  'completing a settled card job can still email if the immediate card invoice was missed',
 )
 assert(
   completionInvoiceEligibility(
@@ -255,10 +255,21 @@ assert(
 )
 assert(
   completionInvoiceEligibility(
-    { ...paidOneSeventy, payment_type: null, completed_at: '2026-11-16T16:12:25Z', status: 'completed' },
-    [],
+    {
+      ...settledCash,
+      payment_type: 'deposit',
+      payment_confirmation_email_sent_at: '2026-11-16T10:00:00Z',
+      completed_at: '2026-11-16T16:12:25Z',
+      status: 'completed',
+      remaining_balance: 0,
+      amount_paid: 180,
+    },
+    [
+      { method: 'card', amount: 50 },
+      { method: 'cash', amount: 130 },
+    ],
   ).ok,
-  'completing a settled booking with no payment_type still emails the invoice',
+  'card deposit plus cash remainder emails on completion using the cash rule',
 )
 assert(
   completionInvoiceEligibility(
@@ -281,32 +292,26 @@ const cardQuote = {
   amount_paid: 170,
 }
 assert(
-  cardSettledInvoiceEligibility(cardQuote, [{ method: 'card', amount: 170 }]).reason === 'not_completed',
-  'a card payment before completion does not invoice yet',
+  cardSettledInvoiceEligibility(cardQuote, [{ method: 'card', amount: 170 }]).ok,
+  'paid in full with card emails the invoice immediately',
 )
 assert(
-  cardSettledInvoiceEligibility(
-    { ...cardQuote, completed_at: '2026-11-16T16:12:25Z', status: 'completed' },
-    [{ method: 'card', amount: 170 }],
-  ).ok,
-  'a card payment with a zero balance is invoiced after completion',
-)
-assert(
-  cardSettledInvoiceEligibility({ ...cardQuote, completed_at: '2026-11-16T16:12:25Z', status: 'completed', remaining_balance: 40 }, []).reason ===
-    'balance_remaining',
+  cardSettledInvoiceEligibility({ ...cardQuote, remaining_balance: 40 }, []).reason === 'balance_remaining',
   'a card booking with a balance is not invoiced',
 )
 assert(
   cardSettledInvoiceEligibility(
-    {
-      ...cardQuote,
-      completed_at: '2026-11-16T16:12:25Z',
-      status: 'completed',
-      payment_confirmation_email_sent_at: '2026-11-16T12:00:00Z',
-    },
-    [],
+    { ...cardQuote, payment_confirmation_email_sent_at: '2026-11-16T12:00:00Z' },
+    [{ method: 'card', amount: 170 }],
   ).reason === 'already_sent',
   'a Stripe receipt is not emailed a second time',
+)
+assert(
+  cardSettledInvoiceEligibility(cardQuote, [
+    { method: 'card', amount: 50 },
+    { method: 'cash', amount: 120 },
+  ]).reason === 'not_card',
+  'card deposit with cash remainder waits for the cash completion rule',
 )
 assert(cardSettledInvoiceEligibility(completedCash, [{ method: 'cash', amount: 180 }]).reason === 'not_card', 'cash is not treated as a card invoice')
 
@@ -341,9 +346,14 @@ assert(
 const balancePaid = harness(() => ({ ok: true, resendId: 're_balance' }))
 balancePaid.ctx.onBalanceSettled = true
 balancePaid.ctx.loadQuote = async () => depositSettled
+balancePaid.ctx.loadCollections = async () => []
 const balanceSent = await deliverCashPaidInvoice(balancePaid.ctx)
 assert(balanceSent.ok === true && balanceSent.resendId === 're_balance', 'the balance payment emails the paid invoice')
 assert(balancePaid.state.lastFigures.kind === 'card' && balancePaid.state.lastFigures.paid === 320, 'the second invoice is the full card amount')
+assert(
+  balanceSettledInvoiceEligibility(depositSettled, [{ method: 'cash', amount: 100 }]).reason === 'not_card',
+  'a balance payment with cash collected waits for the cash completion rule',
+)
 
 const onComplete = harness(() => ({ ok: true, resendId: 're_done' }))
 onComplete.ctx.onCompleted = true
