@@ -7,7 +7,7 @@
 export const MOVE_DATE_GROUP_ORDER = [
   { key: 'today', label: 'Today' },
   { key: 'tomorrow', label: 'Tomorrow' },
-  { key: 'next_day', label: 'Next day' },
+  { key: 'next_day', label: '2 days' },
   { key: 'upcoming', label: 'Upcoming' },
   { key: 'past', label: 'Past / Overdue' },
   { key: 'unknown', label: 'No move date' },
