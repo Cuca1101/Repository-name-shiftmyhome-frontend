@@ -587,11 +587,20 @@ Deno.serve(async (req) => {
     const { data } = await admin.from('customer_offers').select('*').eq('id', offerId).maybeSingle()
     if (!data) return jsonResponse({ ok: false, error: 'not_found' }, 404)
     const status = String(data.status || '')
-    if (!['accepted', 'counter_accepted', 'booked'].includes(status)) {
+    if (!['accepted', 'counter_accepted'].includes(status)) {
       return jsonResponse({
         ok: false,
-        error: 'not_accepted',
-        message: 'Resend is only available after an offer has been accepted.',
+        error: status === 'booked' ? 'already_booked' : 'not_accepted',
+        message: status === 'booked'
+          ? 'This offer is already booked and paid — do not resend the pay email.'
+          : 'Resend is only available after an offer has been accepted and before payment.',
+      }, 409)
+    }
+    if (data.booked_at) {
+      return jsonResponse({
+        ok: false,
+        error: 'already_booked',
+        message: 'This offer is already booked and paid — do not resend the pay email.',
       }, 409)
     }
     const sent = await sendAcceptedOfferEmail(data, admin, { resend: true })
