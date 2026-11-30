@@ -6,6 +6,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type Stripe from 'npm:stripe@14.21.0'
 import { sendAdminBookingNotificationIfNeeded } from './adminAvailableJobNotification.ts'
+import { scheduleBookingConfirmedAfterCardPayment } from './jobCustomerNotify.ts'
 
 export async function runAfterPaymentVerifiedHooks(params: {
   supabase: SupabaseClient
@@ -24,5 +25,11 @@ export async function runAfterPaymentVerifiedHooks(params: {
     stripePaymentIntent: pi ?? null,
   })
 
-  return { admin_notify: adminNotify }
+  // Same automatic path as other paid jobs: queue "Your booking is confirmed" for the 2-min cron.
+  let bookingConfirmedQueue: Awaited<ReturnType<typeof scheduleBookingConfirmedAfterCardPayment>> | null = null
+  if (params.quoteId) {
+    bookingConfirmedQueue = await scheduleBookingConfirmedAfterCardPayment(params.supabase, params.quoteId)
+  }
+
+  return { admin_notify: adminNotify, booking_confirmed_queue: bookingConfirmedQueue }
 }

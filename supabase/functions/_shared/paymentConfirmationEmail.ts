@@ -7,6 +7,7 @@ import { formatDateUK } from './formatDateUK.ts'
 import { saveCustomerEmailArchive, storeSentInvoicePdf } from './customerEmailArchive.ts'
 import { buildPortalMagicUrl } from './customerPortalMagicLink.ts'
 import { renderInvoicePdf } from './invoicePdfDraw.ts'
+import { scheduleBookingConfirmedAfterCardPayment } from './jobCustomerNotify.ts'
 
 type UpdateResult = {
   ok: boolean
@@ -118,41 +119,6 @@ function floorFromDetails(details: string, side: 'Pickup' | 'Delivery') {
 function placeWithFloor(address: string | null | undefined, floor: string) {
   const place = asText(address) || '-'
   return floor ? `${place} · ${floor}` : place
-}
-
-const CARD_CONFIRM_DELAY_MS = 5 * 60 * 1000
-
-/** Queue the paid "Your booking is confirmed" email for 5 minutes after the card receipt. */
-async function scheduleBookingConfirmedAfterCardPayment(supabase: any, quoteId: string) {
-  try {
-    const { data: existingNote } = await supabase
-      .from('job_customer_notifications')
-      .select('delivery_status')
-      .eq('quote_id', quoteId)
-      .eq('event_key', 'booking_confirmed')
-      .maybeSingle()
-    if (String(existingNote?.delivery_status || '').toLowerCase() === 'sent') return
-
-    const { data: pending } = await supabase
-      .from('job_customer_notify_queue')
-      .select('id, status_raw')
-      .eq('quote_id', quoteId)
-      .eq('event_key', 'booking_confirmed')
-      .is('processed_at', null)
-      .limit(5)
-    if ((pending || []).some((row: { status_raw?: string }) => String(row.status_raw || '').startsWith('after_card:'))) return
-
-    const sendAfter = new Date(Date.now() + CARD_CONFIRM_DELAY_MS).toISOString()
-    const { error } = await supabase.from('job_customer_notify_queue').insert({
-      quote_id: quoteId,
-      event_key: 'booking_confirmed',
-      status_raw: `after_card:${sendAfter}`,
-    })
-    if (error) console.error('[payment-email] booking confirmation schedule failed', error.message)
-    else console.log('[payment-email] booking confirmation scheduled', { quote_id: quoteId, send_after: sendAfter })
-  } catch (error) {
-    console.error('[payment-email] booking confirmation schedule failed', error instanceof Error ? error.message : error)
-  }
 }
 
 function envOrDefault(key: string, fallback: string) {

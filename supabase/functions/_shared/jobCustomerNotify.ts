@@ -2,6 +2,8 @@
  * Customer-facing job status labels + notification event keys.
  */
 
+import { emailLogoLinkHtml } from './emailLogo.ts'
+
 export type JobNotifyEventKey =
   | 'booking_confirmed'
   | 'driver_assigned'
@@ -71,6 +73,62 @@ export function siteBaseUrl() {
   const raw = (Deno.env.get('SITE_URL') || 'https://www.shiftmyhome.co.uk').trim().replace(/\/$/, '')
   if (raw.startsWith('https://') || raw.startsWith('http://')) return raw
   return 'https://www.shiftmyhome.co.uk'
+}
+
+const CARD_CONFIRM_DELAY_MS = 5 * 60 * 1000
+
+/**
+ * Queue "Your booking is confirmed" ~5 minutes after card payment.
+ * Cron process-job-customer-notify drains the queue every 2 minutes.
+ */
+export async function scheduleBookingConfirmedAfterCardPayment(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  quoteId: string,
+) {
+  const id = String(quoteId || '').trim()
+  if (!id) return { ok: false as const, reason: 'missing_quote_id' }
+  try {
+    const { data: existingNote } = await supabase
+      .from('job_customer_notifications')
+      .select('delivery_status')
+      .eq('quote_id', id)
+      .eq('event_key', 'booking_confirmed')
+      .maybeSingle()
+    if (String(existingNote?.delivery_status || '').toLowerCase() === 'sent') {
+      return { ok: true as const, skipped: true as const, reason: 'already_sent' }
+    }
+
+    const { data: pending } = await supabase
+      .from('job_customer_notify_queue')
+      .select('id, status_raw')
+      .eq('quote_id', id)
+      .eq('event_key', 'booking_confirmed')
+      .is('processed_at', null)
+      .limit(5)
+    if ((pending || []).some((row: { status_raw?: string }) => String(row.status_raw || '').startsWith('after_card:'))) {
+      return { ok: true as const, skipped: true as const, reason: 'already_queued' }
+    }
+
+    const sendAfter = new Date(Date.now() + CARD_CONFIRM_DELAY_MS).toISOString()
+    const { error } = await supabase.from('job_customer_notify_queue').insert({
+      quote_id: id,
+      event_key: 'booking_confirmed',
+      status_raw: `after_card:${sendAfter}`,
+    })
+    if (error) {
+      console.error('[job-customer-notify] booking confirmation schedule failed', error.message)
+      return { ok: false as const, reason: error.message }
+    }
+    console.log('[job-customer-notify] booking confirmation scheduled', { quote_id: id, send_after: sendAfter })
+    return { ok: true as const, send_after: sendAfter }
+  } catch (error) {
+    console.error(
+      '[job-customer-notify] booking confirmation schedule failed',
+      error instanceof Error ? error.message : error,
+    )
+    return { ok: false as const, reason: error instanceof Error ? error.message : 'schedule_failed' }
+  }
 }
 
 export function trackingUrl(token: string) {
@@ -153,6 +211,7 @@ export function buildJobCompletedThankYouEmailHtml(params: {
   return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;"><tr><td align="center">
   <table width="560" style="max-width:560px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:12px;"><tr><td style="padding:28px 24px;">
+    <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#334155;">Hi ${name},</p>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:#334155;">
       Thank you for choosing ShiftMyHome for your move. We hope everything went smoothly and that you were happy with the service provided by our team.
@@ -370,6 +429,7 @@ export function buildJobCustomerEmailHtml(params: {
   return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;"><tr><td align="center">
   <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;"><tr><td style="padding:24px;">
+    <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
     <h1 style="margin:0 0 8px;font-size:20px;color:#0f172a;">${esc(params.title)}</h1>
     <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#475569;">${esc(params.intro)}</p>
     <table width="100%">${rowsHtml}</table>
