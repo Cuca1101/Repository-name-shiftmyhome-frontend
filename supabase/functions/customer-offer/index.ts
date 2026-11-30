@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { assertAdminCaller } from '../_shared/verifyAdminCaller.ts'
 import { sendResendEmail } from '../_shared/resendClient.ts'
+import { emailLogoLinkHtml } from '../_shared/emailLogo.ts'
 import { siteBaseUrl } from '../_shared/jobCustomerNotify.ts'
 import { refreshLeadOfferFlag } from '../_shared/customerOfferCheckout.ts'
 import { formatDateUK } from '../_shared/formatDateUK.ts'
@@ -134,6 +135,7 @@ function emailShell(title: string, body: string, href: string, cta: string) {
     <tr><td align="center">
       <table role="presentation" width="100%" style="max-width:560px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;">
         <tr><td style="padding:24px;">
+          <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
           <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">${title}</h1>
           <div style="font-size:15px;line-height:1.55;color:#334155;">${body}</div>
           <p style="margin:22px 0 0;"><a href="${href}" style="display:inline-block;background:#0f172a;color:#fff;text-decoration:none;font-weight:700;border-radius:10px;padding:12px 18px;">${cta}</a></p>
@@ -190,6 +192,7 @@ function acceptedOfferMail(row: Record<string, unknown>) {
     <tr><td align="center">
       <table role="presentation" width="560" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
         <tr><td style="padding:24px;">
+          <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
           <h1 style="margin:0 0 8px;font-size:22px;line-height:1.25;">Your offer was accepted</h1>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#475569;">${intro}</p>
           <table width="100%" style="font-size:14px;color:#334155;margin-bottom:16px;">
@@ -240,15 +243,51 @@ async function emailCustomer(
   cta: string,
 ) {
   const to = text(row.customer_email, 200)
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return { ok: false as const, error: 'missing_email' }
+  }
   const href = offerUrl(String(row.view_token || ''))
-  await sendResendEmail({
+  return await sendResendEmail({
     to,
     subject,
     html: emailShell(title, body, href, cta),
     text: `${title}\n\n${body.replace(/<[^>]+>/g, ' ')}\n\n${href}`,
     logTag: 'customer-offer',
   })
+}
+
+async function sendAcceptedOfferEmail(row: Record<string, unknown>) {
+  const to = text(row.customer_email, 200)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return { ok: false as const, error: 'missing_email' }
+  }
+  const mail = acceptedOfferMail(row)
+  return await sendResendEmail({
+    to,
+    subject: mail.subject,
+    html: mail.html,
+    text: mail.text,
+    idempotencyKey: `customer-offer-accepted-${String(row.id || '')}`,
+    logTag: 'customer-offer',
+  })
+}
+
+/** Keep the customer's offer message on the lead call note for admin follow-up. */
+async function appendOfferMessageToLeadNotes(
+  admin: ReturnType<typeof createClient>,
+  leadId: unknown,
+  offer: Record<string, unknown>,
+) {
+  const id = text(leadId, 60)
+  const message = text(offer.message, 2000)
+  if (!id || !message) return
+  const { data: lead } = await admin.from('customer_leads').select('call_note').eq('id', id).maybeSingle()
+  const existing = text(lead?.call_note, 8000)
+  if (existing.includes(message)) return
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+  const block = `Customer offer message (${stamp}):\n${message}`
+  const next = existing ? `${existing.trim()}\n\n${block}` : block
+  await admin.from('customer_leads').update({ call_note: next.slice(0, 8000), updated_at: new Date().toISOString() }).eq('id', id)
 }
 
 async function notifyAdmins(admin: ReturnType<typeof createClient>, row: Record<string, unknown>) {
@@ -450,20 +489,14 @@ Deno.serve(async (req) => {
     if (updateErr || !updated) return jsonResponse({ ok: false, error: 'save_failed', message: 'Could not save your reply. Please try again.' }, 500)
     if (row.lead_id) await refreshLeadOfferFlag(admin, String(row.lead_id))
     row = updated
+    let emailSent = false
     if (accepting) {
-      const mail = acceptedOfferMail(updated)
-      const to = text(updated.customer_email, 200)
-      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-        void sendResendEmail({
-          to,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-          logTag: 'customer-offer',
-        }).catch((err) => console.error('[customer-offer] counter accept email', err))
-      }
+      if (row.lead_id) await appendOfferMessageToLeadNotes(admin, row.lead_id, updated)
+      const sent = await sendAcceptedOfferEmail(updated)
+      emailSent = Boolean(sent.ok)
+      if (!sent.ok) console.error('[customer-offer] counter accept email', sent.error || 'send_failed')
     }
-    return jsonResponse({ ok: true, offer: publicOffer(row, settings.depositGbp) })
+    return jsonResponse({ ok: true, offer: publicOffer(row, settings.depositGbp), email_sent: emailSent })
   }
 
   if (action === 'accept' || action === 'decline' || action === 'counter') {
@@ -530,21 +563,20 @@ Deno.serve(async (req) => {
 
     const original = money(updated.original_total)
     const proposed = money(updated.proposed_amount)
-    const counter = money(updated.counter_amount)
-        if (action === 'accept' && proposed != null) {
-      const mail = acceptedOfferMail(updated)
-      const to = text(updated.customer_email, 200)
-      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-        void sendResendEmail({
-          to,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-          logTag: 'customer-offer',
-        }).catch((err) => console.error('[customer-offer] accept email', err))
+    const counterAmt = money(updated.counter_amount)
+    let emailSent = false
+    let emailError: string | null = null
+
+    if (action === 'accept' && proposed != null) {
+      if (row.lead_id) await appendOfferMessageToLeadNotes(admin, row.lead_id, updated)
+      const sent = await sendAcceptedOfferEmail(updated)
+      emailSent = Boolean(sent.ok)
+      if (!sent.ok) {
+        emailError = sent.error || 'email_failed'
+        console.error('[customer-offer] accept email', emailError)
       }
     } else if (action === 'decline') {
-      void emailCustomer(
+      const sent = await emailCustomer(
         updated,
         `Update on your ShiftMyHome offer`,
         'We could not accept this offer',
@@ -553,19 +585,28 @@ Deno.serve(async (req) => {
          <p>Your original quote is unchanged. You can still book it, or send a different offer.</p>`,
         'View the reply',
       )
-    } else if (counter != null) {
-      void emailCustomer(
+      emailSent = Boolean(sent.ok)
+      if (!sent.ok) emailError = sent.error || 'email_failed'
+    } else if (counterAmt != null) {
+      const sent = await emailCustomer(
         updated,
         `ShiftMyHome sent a counteroffer`,
         'We have a counteroffer',
-        `<p>You offered ${proposed != null ? gbp(proposed) : 'a lower total'}${original != null ? ` on a ${gbp(original)} quote` : ''}. We can do this move for <strong>${gbp(counter)}</strong>.</p>
+        `<p>You offered ${proposed != null ? gbp(proposed) : 'a lower total'}${original != null ? ` on a ${gbp(original)} quote` : ''}. We can do this move for <strong>${gbp(counterAmt)}</strong>.</p>
          ${note ? `<p>${note.replace(/</g, '')}</p>` : ''}
          <p>Accepting the counteroffer takes you to checkout at that agreed total. It does not reserve the slot until payment is completed.</p>`,
         'View counteroffer',
       )
+      emailSent = Boolean(sent.ok)
+      if (!sent.ok) emailError = sent.error || 'email_failed'
     }
 
-    return jsonResponse({ ok: true, offer: updated })
+    return jsonResponse({
+      ok: true,
+      offer: updated,
+      email_sent: emailSent,
+      email_error: emailError,
+    })
   }
 
   return jsonResponse({ ok: false, error: 'unknown_action' }, 400)

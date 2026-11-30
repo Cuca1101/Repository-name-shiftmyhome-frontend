@@ -68,11 +68,22 @@ export default function CustomerLeadOffersSection({ leadId, quoteRef = '', onOff
     setError('')
     try {
       const draft = counter[row.id] || {}
-      await adminDecideOffer(action, row.id, {
+      const result = await adminDecideOffer(action, row.id, {
         counter_amount: draft.amount,
         message: draft.message || '',
       })
-      setNotice(action === 'accept' ? 'Offer accepted and the customer has been emailed.' : action === 'decline' ? 'Offer declined and the customer has been emailed.' : 'Counteroffer sent.')
+      const emailed = result?.email_sent === true
+      if (action === 'accept') {
+        setNotice(
+          emailed
+            ? 'Offer accepted. The customer was emailed to pay, and their message was saved to lead notes.'
+            : `Offer accepted and their message was saved to lead notes, but the pay email did not send${result?.email_error ? `: ${result.email_error}` : '.'}`,
+        )
+      } else if (action === 'decline') {
+        setNotice(emailed ? 'Offer declined and the customer has been emailed.' : 'Offer declined, but the customer email did not send.')
+      } else {
+        setNotice(emailed ? 'Counteroffer sent to the customer.' : 'Counteroffer saved, but the customer email did not send.')
+      }
       await load()
     } catch (err) {
       setError(err?.message || 'Could not update this offer.')
