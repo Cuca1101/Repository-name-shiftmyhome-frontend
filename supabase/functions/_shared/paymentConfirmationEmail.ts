@@ -83,6 +83,78 @@ function asText(v: unknown) {
   return typeof v === 'string' ? v.trim() : ''
 }
 
+const FLOOR_LABELS: Record<string, string> = {
+  '-1': 'Basement',
+  '0': 'Ground Floor',
+  '1': '1st Floor',
+  '2': '2nd Floor',
+  '3': '3rd Floor',
+  '4': '4th Floor',
+  '5': '5th Floor',
+  '6': '6th Floor',
+  '7': '7th Floor',
+  '8': '8th Floor',
+  '9': '9th Floor',
+  '10': '10+ Floors',
+}
+
+function floorLabel(value: unknown) {
+  if (value == null || value === '') return ''
+  const text = String(value).trim()
+  if (!text || text === '—' || text === '-' || /^n\/?a$/i.test(text) || /^not provided$/i.test(text)) return ''
+  if (FLOOR_LABELS[text]) return FLOOR_LABELS[text]
+  const n = Number(text)
+  if (Number.isFinite(n) && FLOOR_LABELS[String(n)]) return FLOOR_LABELS[String(n)]
+  if (/ground/i.test(text)) return 'Ground Floor'
+  if (/basement/i.test(text)) return 'Basement'
+  return text
+}
+
+function floorFromDetails(details: string, side: 'Pickup' | 'Delivery') {
+  const match = details.match(new RegExp(`${side} floor:\\s*(.+)`, 'i'))
+  return floorLabel(match?.[1])
+}
+
+function placeWithFloor(address: string | null | undefined, floor: string) {
+  const place = asText(address) || '-'
+  return floor ? `${place} · ${floor}` : place
+}
+
+const CARD_CONFIRM_DELAY_MS = 5 * 60 * 1000
+
+/** Queue the paid "Your booking is confirmed" email for 5 minutes after the card receipt. */
+async function scheduleBookingConfirmedAfterCardPayment(supabase: any, quoteId: string) {
+  try {
+    const { data: existingNote } = await supabase
+      .from('job_customer_notifications')
+      .select('delivery_status')
+      .eq('quote_id', quoteId)
+      .eq('event_key', 'booking_confirmed')
+      .maybeSingle()
+    if (String(existingNote?.delivery_status || '').toLowerCase() === 'sent') return
+
+    const { data: pending } = await supabase
+      .from('job_customer_notify_queue')
+      .select('id, status_raw')
+      .eq('quote_id', quoteId)
+      .eq('event_key', 'booking_confirmed')
+      .is('processed_at', null)
+      .limit(5)
+    if ((pending || []).some((row: { status_raw?: string }) => String(row.status_raw || '').startsWith('after_card:'))) return
+
+    const sendAfter = new Date(Date.now() + CARD_CONFIRM_DELAY_MS).toISOString()
+    const { error } = await supabase.from('job_customer_notify_queue').insert({
+      quote_id: quoteId,
+      event_key: 'booking_confirmed',
+      status_raw: `after_card:${sendAfter}`,
+    })
+    if (error) console.error('[payment-email] booking confirmation schedule failed', error.message)
+    else console.log('[payment-email] booking confirmation scheduled', { quote_id: quoteId, send_after: sendAfter })
+  } catch (error) {
+    console.error('[payment-email] booking confirmation schedule failed', error instanceof Error ? error.message : error)
+  }
+}
+
 function envOrDefault(key: string, fallback: string) {
   const v = (Deno.env.get(key) || '').trim()
   return v || fallback
@@ -443,6 +515,7 @@ export async function sendPaymentConfirmationWithPdfIfNeeded(params: {
       sent_intent_id: quote.payment_confirmation_email_intent_id || null,
       payment_intent_id: paymentIntent.id,
     })
+    await scheduleBookingConfirmedAfterCardPayment(supabase, quote.id)
     return { sent: false, reason: 'already_sent' as const }
   }
   if (quote.payment_confirmation_email_sent_at && quote.payment_confirmation_email_intent_id !== paymentIntent.id) {
@@ -632,6 +705,28 @@ export async function sendPaymentConfirmationWithPdfIfNeeded(params: {
       console.error('[payment-email] portal link skipped', e instanceof Error ? e.message : e)
     }
   }
+  const stops = (stopsData || []) as QuoteStopRow[]
+  const pickupStop = stops.find((stop) => stop.stop_type === 'pickup')
+  const deliveryStop = stops.find((stop) => stop.stop_type === 'delivery')
+  let pickupFloor = floorLabel(pickupStop?.floor) || floorFromDetails(asText(quote.details), 'Pickup')
+  let deliveryFloor = floorLabel(deliveryStop?.floor) || floorFromDetails(asText(quote.details), 'Delivery')
+  if (!pickupFloor || !deliveryFloor) {
+    const { data: lead } = await supabase
+      .from('customer_leads')
+      .select('wizard_data')
+      .eq('quote_id', quote.id)
+      .maybeSingle()
+    const wizard = lead?.wizard_data && typeof lead.wizard_data === 'object' ? lead.wizard_data : null
+    const step1 =
+      wizard && typeof wizard === 'object' && (wizard as { step1?: unknown }).step1 && typeof (wizard as { step1?: unknown }).step1 === 'object'
+        ? ((wizard as { step1: Record<string, unknown> }).step1)
+        : null
+    if (step1) {
+      if (!pickupFloor) pickupFloor = floorLabel(step1.pickupFloor)
+      if (!deliveryFloor) deliveryFloor = floorLabel(step1.deliveryFloor)
+    }
+  }
+
   const rendered = renderTransactionalEmailTemplate({
     kind: 'payment_received',
     brand: {
@@ -648,8 +743,8 @@ export async function sendPaymentConfirmationWithPdfIfNeeded(params: {
     paymentPayload: {
       quoteRef,
       paymentStatus: paymentStatusLabel,
-      collectionSummary: asText(quote.pickup_address) || '-',
-      deliverySummary: asText(quote.delivery_address) || '-',
+      collectionSummary: placeWithFloor(quote.pickup_address, pickupFloor),
+      deliverySummary: placeWithFloor(quote.delivery_address, deliveryFloor),
       packageSummary: (() => {
         const snap = quote.service_package_snapshot
         if (!snap || typeof snap !== 'object') return ''
@@ -774,6 +869,9 @@ export async function sendPaymentConfirmationWithPdfIfNeeded(params: {
     .eq('id', quote.id)
     .is('payment_confirmation_email_sent_at', null)
   console.log('[payment-email] marked sent in db', { quote_id: quote.id, payment_intent_id: paymentIntent.id })
+
+  // Queue before archive/storage work so a slow PDF upload cannot skip the 5-minute confirm email.
+  await scheduleBookingConfirmedAfterCardPayment(supabase, quote.id)
 
   try {
     let storedInvoice: { bucket: string; path: string; filename: string } | null = null
