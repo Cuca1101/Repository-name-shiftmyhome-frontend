@@ -732,8 +732,8 @@ export default function AdminJobOperationsCard({
           </div>
         </div>
 
-        {/* Laptop + desktop: full table row */}
-        <div className={`hidden px-3 py-3 lg:grid lg:px-4 xl:py-3.5 ${AVAILABLE_JOB_ROW_GRID}`}>
+        {/* Laptop + desktop: same full table row */}
+        <div className={`hidden px-3 py-3.5 lg:grid lg:px-4 ${AVAILABLE_JOB_ROW_GRID}`}>
           <div className="min-w-0">
             {selectionCheckbox ? <div className="mb-1.5" data-row-stop>{selectionCheckbox}</div> : null}
             <p className="truncate text-[14px] font-bold tracking-tight text-slate-900">{q.full_name || '—'}</p>
@@ -770,17 +770,17 @@ export default function AdminJobOperationsCard({
             )}
           </div>
 
-          <div className="flex min-w-0 flex-col items-stretch gap-1.5 xl:items-end">
+          <div className="flex min-w-0 flex-col items-end gap-1.5">
             {assignStatusBadge ? <div>{assignStatusBadge}</div> : null}
             {secondarySlot ? (
-              <div className="min-w-0 w-full xl:max-w-[11.5rem]" data-row-stop>
+              <div className="min-w-0 w-full max-w-[11.5rem]" data-row-stop>
                 {secondarySlot}
               </div>
             ) : null}
             <ViewDetailsWithBooked
               quoteId={id}
               q={q}
-              className="w-full xl:w-auto"
+              className="w-auto"
               linkLabel={viewJobLabel}
               hideLink={cardVariant === 'available'}
             />

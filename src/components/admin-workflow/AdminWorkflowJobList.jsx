@@ -424,7 +424,7 @@ export default function AdminWorkflowJobList({ workflow, title, description }) {
           {workflow === 'marketplace' && marketplaceJourneys.length > 0 ? (
             <div className="space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Journey bundles</h3>
-              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {marketplaceJourneys.map((j) => (
                   <MarketplaceJourneyCard key={String(j.id)} journey={j} onApplied={load} />
                 ))}

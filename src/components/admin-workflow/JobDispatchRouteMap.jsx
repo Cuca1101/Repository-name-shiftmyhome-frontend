@@ -7,9 +7,9 @@ import { isDriverLocationStale } from '../../lib/data/driverLivePositionsReposit
 import { formatDateTimeUK } from '../../lib/formatDateDisplay'
 
 const DISPATCH_MAP_PLACEHOLDER =
-  'flex h-[220px] min-h-[220px] items-center justify-center text-xs text-slate-500 sm:h-[260px] sm:min-h-[260px] md:h-[280px] md:min-h-[280px] lg:h-[300px] lg:min-h-[300px] xl:h-[320px] xl:min-h-[320px]'
+  'flex h-[220px] min-h-[220px] items-center justify-center text-xs text-slate-500 sm:h-[260px] sm:min-h-[260px] md:h-[280px] md:min-h-[280px] lg:h-[320px] lg:min-h-[320px]'
 const TRACKING_MAP_FRAME =
-  'h-[220px] min-h-[220px] w-full sm:h-[260px] md:h-[280px] lg:h-[300px] xl:h-[320px]'
+  'h-[220px] min-h-[220px] w-full sm:h-[260px] md:h-[280px] lg:h-[320px]'
 
 function formatDriveTime(seconds) {
   const total = Math.round(Number(seconds) / 60)

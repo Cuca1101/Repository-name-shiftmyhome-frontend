@@ -32,7 +32,7 @@ export default function AdminJobListSections({
 }) {
   if (viewMode === 'grid') {
     return (
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {jobs.map((q) => (
           <Fragment key={String(q.id)}>{renderJob(q)}</Fragment>
         ))}

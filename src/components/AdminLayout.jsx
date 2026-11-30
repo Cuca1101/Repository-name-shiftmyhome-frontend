@@ -323,7 +323,8 @@ function readSidebarCollapsedPreference() {
   } catch {
     /* Storage can be blocked; fall through to the viewport default. */
   }
-  return { collapsed: window.matchMedia('(max-width: 1279px)').matches, explicit: false }
+  // Collapse only below lg (tablet/phone). Laptop+ keep the full desktop sidebar.
+  return { collapsed: window.matchMedia('(max-width: 1023px)').matches, explicit: false }
 }
 
 function rememberSidebarCollapsed(collapsed) {
@@ -447,7 +448,7 @@ export default function AdminLayout() {
   }, [])
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1279px)')
+    const mq = window.matchMedia('(max-width: 1023px)')
     const onChange = () => {
       if (sidebarPreferenceRef.current) return
       setSidebarCollapsed(mq.matches)

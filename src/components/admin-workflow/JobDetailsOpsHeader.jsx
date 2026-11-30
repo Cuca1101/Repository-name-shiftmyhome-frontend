@@ -97,7 +97,7 @@ export default function JobDetailsOpsHeader({
       </nav>
 
       <div className="p-4 sm:p-6 lg:p-7">
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
               <CustomerAvatar />
@@ -156,7 +156,7 @@ export default function JobDetailsOpsHeader({
             <RouteFlow vm={vm} />
           </div>
 
-          <div className="flex w-full shrink-0 flex-col gap-4 xl:w-[min(100%,340px)]">
+          <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[min(100%,340px)]">
             <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total</p>
@@ -177,7 +177,7 @@ export default function JobDetailsOpsHeader({
             </div>
 
             {children ? (
-              <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 xl:border-t-0 xl:pt-0">
+              <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 lg:border-t-0 lg:pt-0">
                 {children}
               </div>
             ) : null}

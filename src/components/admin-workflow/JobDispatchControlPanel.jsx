@@ -252,7 +252,7 @@ export default function JobDispatchControlPanel({
       </div>
 
       {/* Map + timeline grid */}
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_11rem] xl:grid-cols-[minmax(0,1fr)_12.5rem]">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_12.5rem]">
         <div className="min-w-0">
           <JobDispatchRouteMap q={q} job={linkedJob} liveTracking={backHref.includes('/active-jobs')} />
         </div>
