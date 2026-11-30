@@ -197,12 +197,19 @@ function acceptedOfferMail(
     customerNote: notesForEmail,
     priceReason,
   })
-  const subject = `[ShiftMyHome] Offer accepted — pay for ${quoteRef}`
-  const intro = `Hi ${escHtml(name)}, we accepted your offer. Pay now to book this move. Nothing is reserved until payment is completed, and this price is held until ${escHtml(heldUntil)}.`
-  const priceRows = showOriginal
-    ? `<tr><td style="padding:4px 0;"><strong>Quoted total</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(originalLabel)}</td></tr>
-            <tr><td style="padding:4px 0;"><strong>Agreed price</strong></td><td style="padding:4px 0;text-align:right;font-weight:700;">${escHtml(agreedLabel)}</td></tr>`
-    : `<tr><td style="padding:4px 0;"><strong>Agreed price</strong></td><td style="padding:4px 0;text-align:right;font-weight:700;">${escHtml(agreedLabel)}</td></tr>`
+  const subject = `[ShiftMyHome] Offer accepted — pay ${agreedLabel} for ${quoteRef}`
+  const reducedBy = showOriginal && original != null && agreed != null ? original - agreed : 0
+  const priceNote = showOriginal
+    ? `Not paid yet. Your offer of ${agreedLabel} was accepted. Was ${originalLabel}${reducedBy > 0.009 ? `. Reduced by ${gbp(reducedBy)}` : ''}. Amount to pay ${agreedLabel}.`
+    : `Not paid yet. Your offer of ${agreedLabel} was accepted. Amount to pay ${agreedLabel}.`
+  const intro = `Hi ${escHtml(name)}, we accepted your offer of <strong>${escHtml(agreedLabel)}</strong>. Pay now to book this move. Nothing is reserved until payment is completed, and this price is held until ${escHtml(heldUntil)}.`
+  const priceBox = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;"><tr><td style="padding:16px;">
+            <div style="font-size:13px;color:#065f46;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Offer accepted — amount to pay</div>
+            ${showOriginal ? `<div style="margin-top:6px;font-size:16px;line-height:1.3;color:#64748b;">Was <span style="text-decoration:line-through;">${escHtml(originalLabel)}</span></div>` : ''}
+            <div style="font-size:30px;font-weight:800;color:#047857;margin-top:2px;">${escHtml(agreedLabel)}</div>
+            <div style="font-size:13px;color:#065f46;margin-top:6px;line-height:1.5;">${escHtml(priceNote)}</div>
+          </td></tr></table>`
+  const payLabel = agreed != null ? `Pay ${agreedLabel} now` : 'Pay now'
   const html = `<!doctype html>
 <html lang="en"><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;padding:24px 12px;">
@@ -218,11 +225,11 @@ function acceptedOfferMail(
             <tr><td style="padding:4px 0;"><strong>Service</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(service)}</td></tr>
             <tr><td style="padding:4px 0;"><strong>Move date</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(moveDate)}</td></tr>
             <tr><td style="padding:4px 0;"><strong>Crew</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(crewLabel)}</td></tr>
-            ${priceRows}
           </table>
+          ${priceBox}
           ${moveSectionsHtml || `<p style="margin:16px 0 0;font-size:14px;color:#64748b;">Inventory and notes are on your offer page.</p>`}
           <p style="margin:20px 0 12px;">
-            <a href="${escHtml(payUrl)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px;">Pay now</a>
+            <a href="${escHtml(payUrl)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px;">${escHtml(payLabel)}</a>
           </p>
           <p style="margin:0 0 8px;">
             <a href="${escHtml(viewUrl)}" style="display:inline-block;background:#0284c7;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px;">View offer</a>
@@ -236,14 +243,16 @@ function acceptedOfferMail(
   const plain = [
     'Your offer was accepted',
     '',
-    `Hi ${name}, we accepted your offer. Pay now to book this move. Nothing is reserved until payment is completed, and this price is held until ${heldUntil}.`,
+    `Hi ${name}, we accepted your offer of ${agreedLabel}. Pay now to book this move. Nothing is reserved until payment is completed, and this price is held until ${heldUntil}.`,
     `Quote: ${quoteRef}`,
     `Route: ${route}`,
     `Service: ${service}`,
     `Move date: ${moveDate}`,
     `Crew: ${crewLabel}`,
-    showOriginal ? `Quoted total: ${originalLabel}` : null,
-    `Agreed price: ${agreedLabel}`,
+    '',
+    priceNote,
+    showOriginal ? `Was: ${originalLabel}` : null,
+    `Amount to pay: ${agreedLabel}`,
     '',
     inventory.length ? 'Inventory:' : null,
     ...inventory.map((line) => `- ${line.name} ×${line.quantity}`),
@@ -254,7 +263,7 @@ function acceptedOfferMail(
     priceReason ? 'Included in price:' : null,
     priceReason || null,
     '',
-    `Pay now: ${payUrl}`,
+    `${payLabel}: ${payUrl}`,
     `View offer: ${viewUrl}`,
   ].filter((line) => line != null).join('\n')
   return { subject, html, text: plain }
