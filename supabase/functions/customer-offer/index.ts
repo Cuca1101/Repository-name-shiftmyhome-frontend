@@ -336,8 +336,18 @@ async function sendAcceptedOfferEmail(
 function isServiceRoleRequest(req: Request) {
   const auth = req.headers.get('Authorization') || ''
   const token = auth.replace(/^Bearer\s+/i, '').trim()
+  if (!token) return false
   const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim()
-  return Boolean(token && serviceKey && token === serviceKey)
+  if (serviceKey && token === serviceKey) return true
+  try {
+    const mid = token.split('.')[1] || ''
+    const b64 = mid.replaceAll('-', '+').replaceAll('_', '/')
+    const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+    const payload = JSON.parse(atob(pad)) as { role?: string }
+    return payload.role === 'service_role'
+  } catch {
+    return false
+  }
 }
 
 /** Keep the customer's offer message on the lead call note for admin follow-up. */
