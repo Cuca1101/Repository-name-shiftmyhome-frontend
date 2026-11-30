@@ -293,6 +293,7 @@ async function emailCustomer(
 async function sendAcceptedOfferEmail(
   row: Record<string, unknown>,
   admin?: ReturnType<typeof createClient>,
+  opts: { resend?: boolean } = {},
 ) {
   const to = text(row.customer_email, 200)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
@@ -319,14 +320,24 @@ async function sendAcceptedOfferEmail(
       : customerInstructionText(step3.specialInstructions, priceReason)
   }
   const mail = acceptedOfferMail(row, { priceReason, customerNote })
+  const idempotencyKey = opts.resend
+    ? `customer-offer-accepted-resend-${String(row.id || '')}-${Date.now()}`
+    : `customer-offer-accepted-${String(row.id || '')}`
   return await sendResendEmail({
     to,
     subject: mail.subject,
     html: mail.html,
     text: mail.text,
-    idempotencyKey: `customer-offer-accepted-${String(row.id || '')}`,
+    idempotencyKey,
     logTag: 'customer-offer',
   })
+}
+
+function isServiceRoleRequest(req: Request) {
+  const auth = req.headers.get('Authorization') || ''
+  const token = auth.replace(/^Bearer\s+/i, '').trim()
+  const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim()
+  return Boolean(token && serviceKey && token === serviceKey)
 }
 
 /** Keep the customer's offer message on the lead call note for admin follow-up. */
@@ -554,6 +565,40 @@ Deno.serve(async (req) => {
       if (!sent.ok) console.error('[customer-offer] counter accept email', sent.error || 'send_failed')
     }
     return jsonResponse({ ok: true, offer: publicOffer(row, settings.depositGbp), email_sent: emailSent })
+  }
+
+  if (action === 'resend_accepted_email') {
+    const user = await requireAdmin(req, admin)
+    if (!user && !isServiceRoleRequest(req)) {
+      return jsonResponse({ ok: false, error: 'unauthorized', message: 'Admin sign-in required.' }, 401)
+    }
+    const offerId = text(body.offer_id, 60)
+    if (!/^[0-9a-f-]{36}$/i.test(offerId)) return jsonResponse({ ok: false, error: 'not_found' }, 404)
+    const { data } = await admin.from('customer_offers').select('*').eq('id', offerId).maybeSingle()
+    if (!data) return jsonResponse({ ok: false, error: 'not_found' }, 404)
+    const status = String(data.status || '')
+    if (!['accepted', 'counter_accepted', 'booked'].includes(status)) {
+      return jsonResponse({
+        ok: false,
+        error: 'not_accepted',
+        message: 'Resend is only available after an offer has been accepted.',
+      }, 409)
+    }
+    const sent = await sendAcceptedOfferEmail(data, admin, { resend: true })
+    if (!sent.ok) {
+      console.error('[customer-offer] resend accepted email', sent.error || 'send_failed')
+      return jsonResponse({
+        ok: false,
+        error: sent.error || 'email_failed',
+        message: 'The accepted-offer email could not be sent.',
+      }, 502)
+    }
+    return jsonResponse({
+      ok: true,
+      email_sent: true,
+      to: text(data.customer_email, 200),
+      quote_ref: text(data.quote_ref, 40),
+    })
   }
 
   if (action === 'accept' || action === 'decline' || action === 'counter') {
