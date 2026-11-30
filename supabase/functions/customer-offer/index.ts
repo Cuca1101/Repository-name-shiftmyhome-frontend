@@ -3,7 +3,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { assertAdminCaller } from '../_shared/verifyAdminCaller.ts'
 import { sendResendEmail } from '../_shared/resendClient.ts'
 import { emailLogoLinkHtml } from '../_shared/emailLogo.ts'
-import { siteBaseUrl } from '../_shared/jobCustomerNotify.ts'
+import {
+  siteBaseUrl,
+  bookingInventoryLines,
+  customerInstructionText,
+  buildBookingMoveSectionsHtml,
+} from '../_shared/jobCustomerNotify.ts'
 import { refreshLeadOfferFlag } from '../_shared/customerOfferCheckout.ts'
 import { formatDateUK } from '../_shared/formatDateUK.ts'
 
@@ -146,7 +151,10 @@ function emailShell(title: string, body: string, href: string, cta: string) {
   </table></body></html>`
 }
 
-function acceptedOfferMail(row: Record<string, unknown>) {
+function acceptedOfferMail(
+  row: Record<string, unknown>,
+  extras: { priceReason?: string; customerNote?: string } = {},
+) {
   const snapshot = row.move_snapshot && typeof row.move_snapshot === 'object'
     ? row.move_snapshot as Record<string, unknown>
     : {}
@@ -156,12 +164,15 @@ function acceptedOfferMail(row: Record<string, unknown>) {
   const identity = snapshot.identity && typeof snapshot.identity === 'object'
     ? snapshot.identity as Record<string, unknown>
     : {}
+  const quoteLead = row.quote_lead && typeof row.quote_lead === 'object'
+    ? row.quote_lead as Record<string, unknown>
+    : {}
   const name = text(row.customer_name, 120) || 'there'
   const quoteRef = text(row.quote_ref, 40) || '—'
   const route = text(summary.route, 300) || '—'
-  const service = text(summary.packageName, 80) || '—'
-  const moveDate = formatDateUK(summary.moveDate || identity.moveDate)
-  const crew = summary.crewSize ?? identity.crewSize
+  const service = text(summary.packageName, 80) || text(quoteLead.service_type || quoteLead.service, 80) || '—'
+  const moveDate = formatDateUK(summary.moveDate || identity.moveDate || quoteLead.move_date)
+  const crew = summary.crewSize ?? identity.crewSize ?? quoteLead.crew_size
   const crewLabel = crew != null && String(crew).trim() ? String(crew) : '—'
   const agreed = money(row.agreed_amount ?? row.proposed_amount)
   const original = money(row.original_total)
@@ -171,15 +182,21 @@ function acceptedOfferMail(row: Record<string, unknown>) {
   const viewUrl = offerUrl(String(row.view_token || ''))
   const payUrl = `${viewUrl}?pay=1`
   const heldUntil = formatDateUK(row.expires_at)
-  const inventory = Array.isArray(identity.inventory) ? identity.inventory : []
-  const invRows = inventory.length
-    ? inventory.map((line) => {
-        const item = line && typeof line === 'object' ? line as Record<string, unknown> : {}
-        const label = escHtml(text(item.name, 120) || 'Item')
-        const qty = Math.max(1, Math.round(Number(item.quantity ?? item.qty ?? 1) || 1))
-        return `<tr><td style="padding:6px 0;border-bottom:1px solid #e2e8f0;">${label}</td><td style="padding:6px 0;border-bottom:1px solid #e2e8f0;text-align:right;">×${qty}</td></tr>`
-      }).join('')
-    : `<tr><td colspan="2" style="padding:6px 0;color:#64748b;">The items are listed on your offer page.</td></tr>`
+  const priceReason = text(extras.priceReason, 2000)
+  const inventory = bookingInventoryLines(identity.inventory?.length ? identity.inventory : quoteLead.inventory)
+  const fromIdentity = customerInstructionText(identity.specialInstructions, priceReason)
+  const heavyNotes = text(identity.heavyNotes, 2000)
+  const customerNote = text(extras.customerNote, 2000)
+    || [fromIdentity, heavyNotes].filter(Boolean).join('\n\n')
+  const offerNote = text(row.message, 2000)
+  const notesForEmail = [customerNote, offerNote && offerNote !== customerNote ? offerNote : '']
+    .filter(Boolean)
+    .join('\n\n')
+  const moveSectionsHtml = buildBookingMoveSectionsHtml({
+    inventory,
+    customerNote: notesForEmail,
+    priceReason,
+  })
   const subject = `[ShiftMyHome] Offer accepted — pay for ${quoteRef}`
   const intro = `Hi ${escHtml(name)}, we accepted your offer. Pay now to book this move. Nothing is reserved until payment is completed, and this price is held until ${escHtml(heldUntil)}.`
   const priceRows = showOriginal
@@ -195,7 +212,7 @@ function acceptedOfferMail(row: Record<string, unknown>) {
           <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
           <h1 style="margin:0 0 8px;font-size:22px;line-height:1.25;">Your offer was accepted</h1>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.55;color:#475569;">${intro}</p>
-          <table width="100%" style="font-size:14px;color:#334155;margin-bottom:16px;">
+          <table width="100%" style="font-size:14px;color:#334155;margin-bottom:4px;">
             <tr><td style="padding:4px 0;"><strong>Quote</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(quoteRef)}</td></tr>
             <tr><td style="padding:4px 0;"><strong>Route</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(route)}</td></tr>
             <tr><td style="padding:4px 0;"><strong>Service</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(service)}</td></tr>
@@ -203,9 +220,8 @@ function acceptedOfferMail(row: Record<string, unknown>) {
             <tr><td style="padding:4px 0;"><strong>Crew</strong></td><td style="padding:4px 0;text-align:right;">${escHtml(crewLabel)}</td></tr>
             ${priceRows}
           </table>
-          <h2 style="font-size:15px;margin:0 0 8px;">Inventory</h2>
-          <table width="100%" style="font-size:14px;color:#334155;margin-bottom:20px;">${invRows}</table>
-          <p style="margin:0 0 12px;">
+          ${moveSectionsHtml || `<p style="margin:16px 0 0;font-size:14px;color:#64748b;">Inventory and notes are on your offer page.</p>`}
+          <p style="margin:20px 0 12px;">
             <a href="${escHtml(payUrl)}" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px;">Pay now</a>
           </p>
           <p style="margin:0 0 8px;">
@@ -228,6 +244,15 @@ function acceptedOfferMail(row: Record<string, unknown>) {
     `Crew: ${crewLabel}`,
     showOriginal ? `Quoted total: ${originalLabel}` : null,
     `Agreed price: ${agreedLabel}`,
+    '',
+    inventory.length ? 'Inventory:' : null,
+    ...inventory.map((line) => `- ${line.name} ×${line.quantity}`),
+    notesForEmail ? '' : null,
+    notesForEmail ? 'Special instructions:' : null,
+    notesForEmail || null,
+    priceReason ? '' : null,
+    priceReason ? 'Included in price:' : null,
+    priceReason || null,
     '',
     `Pay now: ${payUrl}`,
     `View offer: ${viewUrl}`,
@@ -256,12 +281,35 @@ async function emailCustomer(
   })
 }
 
-async function sendAcceptedOfferEmail(row: Record<string, unknown>) {
+async function sendAcceptedOfferEmail(
+  row: Record<string, unknown>,
+  admin?: ReturnType<typeof createClient>,
+) {
   const to = text(row.customer_email, 200)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     return { ok: false as const, error: 'missing_email' }
   }
-  const mail = acceptedOfferMail(row)
+  let priceReason = ''
+  let customerNote = ''
+  const leadId = text(row.lead_id, 60)
+  if (admin && /^[0-9a-f-]{36}$/i.test(leadId)) {
+    const { data: lead } = await admin
+      .from('customer_leads')
+      .select('price_override_reason, wizard_data')
+      .eq('id', leadId)
+      .maybeSingle()
+    priceReason = text(lead?.price_override_reason, 2000)
+    const wizard = lead?.wizard_data && typeof lead.wizard_data === 'object'
+      ? lead.wizard_data as Record<string, unknown>
+      : {}
+    const step3 = wizard.step3 && typeof wizard.step3 === 'object'
+      ? wizard.step3 as Record<string, unknown>
+      : {}
+    customerNote = typeof step3.customerSpecialInstructions === 'string'
+      ? customerInstructionText(step3.customerSpecialInstructions, priceReason)
+      : customerInstructionText(step3.specialInstructions, priceReason)
+  }
+  const mail = acceptedOfferMail(row, { priceReason, customerNote })
   return await sendResendEmail({
     to,
     subject: mail.subject,
@@ -492,7 +540,7 @@ Deno.serve(async (req) => {
     let emailSent = false
     if (accepting) {
       if (row.lead_id) await appendOfferMessageToLeadNotes(admin, row.lead_id, updated)
-      const sent = await sendAcceptedOfferEmail(updated)
+      const sent = await sendAcceptedOfferEmail(updated, admin)
       emailSent = Boolean(sent.ok)
       if (!sent.ok) console.error('[customer-offer] counter accept email', sent.error || 'send_failed')
     }
@@ -569,7 +617,7 @@ Deno.serve(async (req) => {
 
     if (action === 'accept' && proposed != null) {
       if (row.lead_id) await appendOfferMessageToLeadNotes(admin, row.lead_id, updated)
-      const sent = await sendAcceptedOfferEmail(updated)
+      const sent = await sendAcceptedOfferEmail(updated, admin)
       emailSent = Boolean(sent.ok)
       if (!sent.ok) {
         emailError = sent.error || 'email_failed'
