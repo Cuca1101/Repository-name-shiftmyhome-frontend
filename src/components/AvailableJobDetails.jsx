@@ -726,7 +726,7 @@ export default function AvailableJobDetails() {
         </div>
       ) : null}
 
-      <div className={`mt-3 ${fullPageDispatch || tab === 'overview' || tab === 'emails' ? '' : 'grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_14rem] xl:items-start'}`}>
+      <div className={`mt-3 ${fullPageDispatch || tab === 'overview' || tab === 'emails' ? '' : 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start'}`}>
         <div className="min-w-0 space-y-4">
       {fullPageDispatch || tab === 'overview' ? (
         <>
@@ -758,7 +758,7 @@ export default function AvailableJobDetails() {
             onReload={load}
             onNotify={showToast}
           />
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.9fr)] xl:items-start">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(18rem,0.9fr)] lg:items-start">
             <div className="min-w-0 space-y-4">
               <AdminJobQuoteDetailsPanel
                 quote={q}
@@ -782,7 +782,7 @@ export default function AvailableJobDetails() {
               ) : null}
             </div>
             {!fullPageDispatch && tab === 'overview' ? (
-              <aside className="min-w-0 space-y-4 xl:sticky xl:top-4">
+              <aside className="min-w-0 space-y-4 lg:sticky lg:top-4">
                 <AdminCard title="Payment summary">
                   <JobAcceptedPayoutEditor q={q} onUpdated={load} />
                   {String(q.marketplace_visibility || '') === 'visible_in_marketplace' && marketplaceFinance ? (
