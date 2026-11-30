@@ -18,7 +18,9 @@ function offerStateNote(row) {
   if (status === 'pending') return 'Expired. No actions are available.'
   if (status === 'countered' && !expired) return 'Counteroffer sent. Waiting for the customer.'
   if (status === 'countered') return 'The counteroffer expired. No actions are available.'
-  if (status === 'accepted' || status === 'counter_accepted') return 'Accepted. Checkout uses this agreed amount.'
+  if (status === 'accepted' || status === 'counter_accepted') {
+    return 'Accepted. The customer was emailed to pay this agreed amount. Nothing is booked until payment.'
+  }
   if (status === 'declined' || status === 'counter_declined') return 'Declined. No further action.'
   if (status === 'booked') return 'This offer was used for a booking.'
   if (status === 'superseded' || status === 'expired') return 'No longer active. No actions are available.'

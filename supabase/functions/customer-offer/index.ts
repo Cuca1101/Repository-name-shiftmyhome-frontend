@@ -9,6 +9,7 @@ import {
   customerInstructionText,
   buildBookingMoveSectionsHtml,
 } from '../_shared/jobCustomerNotify.ts'
+import { saveCustomerEmailArchive } from '../_shared/customerEmailArchive.ts'
 import { refreshLeadOfferFlag } from '../_shared/customerOfferCheckout.ts'
 import { formatDateUK } from '../_shared/formatDateUK.ts'
 
@@ -323,7 +324,7 @@ async function sendAcceptedOfferEmail(
   const idempotencyKey = opts.resend
     ? `customer-offer-accepted-resend-${String(row.id || '')}-${Date.now()}`
     : `customer-offer-accepted-${String(row.id || '')}`
-  return await sendResendEmail({
+  const sent = await sendResendEmail({
     to,
     subject: mail.subject,
     html: mail.html,
@@ -331,6 +332,41 @@ async function sendAcceptedOfferEmail(
     idempotencyKey,
     logTag: 'customer-offer',
   })
+  if (!sent.ok) {
+    console.error('[customer-offer] accepted email failed', { to, offer_id: row.id, error: sent.error || 'send_failed' })
+    return sent
+  }
+  console.log('[customer-offer] accepted email sent', {
+    to,
+    offer_id: row.id,
+    quote_ref: row.quote_ref || null,
+    resend_id: sent.resendId || null,
+  })
+  // Best-effort archive when this offer already has a quote id on the lead.
+  if (admin && leadId) {
+    try {
+      const { data: lead } = await admin.from('customer_leads').select('quote_id').eq('id', leadId).maybeSingle()
+      const quoteId = text(lead?.quote_id, 60)
+      if (/^[0-9a-f-]{36}$/i.test(quoteId)) {
+        await saveCustomerEmailArchive(admin, {
+          quoteId,
+          eventKey: `customer_offer_accepted:${String(row.id || '')}`,
+          subject: mail.subject,
+          recipientEmail: to,
+          html: mail.html,
+          text: mail.text,
+          providerMessageId: sent.resendId || null,
+          providerStatus: 'sent',
+        })
+      }
+    } catch (archiveErr) {
+      console.error(
+        '[customer-offer] accepted email archive failed',
+        archiveErr instanceof Error ? archiveErr.message : archiveErr,
+      )
+    }
+  }
+  return sent
 }
 
 function isServiceRoleRequest(req: Request) {
