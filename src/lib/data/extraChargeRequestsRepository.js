@@ -168,7 +168,25 @@ export async function createExtraChargeRequest(input) {
   /** @type {Record<string, unknown>|null} */
   let pricingBreakdown = null
 
-  if (useEngine && rawItems.length > 0) {
+  // Admin fee / reschedule / arbitrary charge: fixed amount, no pricing engine.
+  if (!useEngine) {
+    const feeLabel = String(input.feeLabel || input.reasonLabel || '').trim()
+    if (!rawItems.length && feeLabel && estimatedAmount > 0) {
+      addedItems = [
+        {
+          name: feeLabel,
+          quantity: 1,
+          notes: String(input.notes || input.reasonNotes || '').trim() || null,
+          line_amount_gbp: estimatedAmount,
+        },
+      ]
+    }
+    pricingBreakdown = {
+      engine: 'admin_manual',
+      fee_label: feeLabel || null,
+      reason: String(input.reasonCode || '').trim() || null,
+    }
+  } else if (rawItems.length > 0) {
     const est = await estimateExtraChargeFromDriverItems(rawItems)
     addedItems = est.addedItemsStored
     addedVolumeM3 = est.addedVolumeM3
@@ -180,6 +198,13 @@ export async function createExtraChargeRequest(input) {
       volume_band: est.pricing.volumeBandLabel,
       engine: 'pricingCalculator',
     }
+  }
+
+  if (!addedItems.length) {
+    throw new Error('Add at least one item or fee before creating the charge request.')
+  }
+  if (!useEngine && estimatedAmount <= 0) {
+    throw new Error('Enter a charge amount greater than zero.')
   }
 
   const payload = {

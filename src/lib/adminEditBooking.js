@@ -312,23 +312,61 @@ export function resolveEditBookingBaselinePrice(row) {
 }
 
 /**
+ * Prefer a meaningful wizard value; otherwise fall back to the quote column.
+ * Empty strings / null from an incomplete snapshot must not hide real booking data.
+ * @param {unknown} preferred
+ * @param {unknown} fallback
+ */
+function preferFilled(preferred, fallback) {
+  const p = preferred == null ? '' : String(preferred).trim()
+  if (p && p !== '—') return preferred
+  const f = fallback == null ? '' : String(fallback).trim()
+  return f ? fallback : preferred
+}
+
+/**
+ * Fill empty snapshot fields from quote columns (same idea as customer portal hydration).
+ * @param {Record<string, unknown>} wizard
+ * @param {Record<string, unknown>} row
+ */
+function fillEmptyWizardFieldsFromQuoteRow(wizard, row) {
+  const next = { ...wizard }
+  next.fullName = preferFilled(next.fullName, row.full_name)
+  next.phone = preferFilled(next.phone, row.phone)
+  next.email = preferFilled(next.email, row.email)
+  next.pickupAddress = preferFilled(next.pickupAddress, row.pickup_address)
+  next.deliveryAddress = preferFilled(next.deliveryAddress, row.delivery_address)
+  next.moveDate = preferFilled(next.moveDate, normalizeMoveDateValue(row.move_date))
+  if (!(Number(next.distanceMiles) > 0) && Number(row.distance_miles) > 0) {
+    next.distanceMiles = Number(row.distance_miles)
+  }
+  if ((next.crewSize == null || next.crewSize === '') && row.crew_size != null && row.crew_size !== '') {
+    next.crewSize = Number(row.crew_size)
+  }
+  if (!next.vehicleSize && row.vehicle_size) next.vehicleSize = String(row.vehicle_size)
+  const pkg = row.service_package_snapshot?.service_package
+  if (!next.packageTier && pkg) next.packageTier = String(pkg)
+  return next
+}
+
+/**
  * Map any quotes row into edit-booking form state (wizard + price mode).
+ * Snapshot values win when present; quote columns + details fill anything still empty.
  * @param {Record<string, unknown>} row
  */
 export function adminEditBookingFormStateFromQuoteRow(row) {
   const base = adminPhoneBookingFormStateFromQuoteRow(row)
-  let wizard = { ...base.wizard }
+  let wizard = fillEmptyWizardFieldsFromQuoteRow({ ...base.wizard }, row)
 
   const hydratedInv = hydrateInventoryLinesFromQuote(row)
   if (shouldReplaceInventoryLines(wizard.inventoryLines, hydratedInv)) {
     wizard.inventoryLines = hydratedInv
   }
 
-  const { meta } = extractWizardSnapshotFromDetails(String(row.details || ''))
-  if (!meta) {
-    wizard = hydrateArrivalFromQuoteRow(row, wizard)
-    wizard = hydrateAccessFromDetails(row, wizard)
-  }
+  // Always fill missing arrival/access from the quote even when a snapshot exists.
+  // Incomplete snapshots used to skip this and left the edit form blank.
+  wizard = hydrateArrivalFromQuoteRow(row, wizard)
+  wizard = hydrateAccessFromDetails(row, wizard)
 
   // Always normalize calendar date for the date input (timestamptz → YYYY-MM-DD).
   const fromRow = normalizeMoveDateValue(row.move_date)
@@ -440,17 +478,23 @@ export function buildAdminEditBookingPatch({
     customSizeBand: l.customSizeBand,
   }))
 
+  // Never wipe real booking fields with blanks from an incomplete edit form.
+  const nameForRow = String(wizard.fullName || '').trim() || String(existing.full_name || '').trim()
   const emailForRow = String(wizard.email || '').trim() || String(existing.email || '').trim() || 'booking@shiftmyhome.local'
   const phoneForRow = String(wizard.phone || '').trim() || String(existing.phone || '').trim() || '00000000000'
+  const pickupForRow = String(wizard.pickupAddress || '').trim() || String(existing.pickup_address || '').trim()
+  const deliveryForRow = String(wizard.deliveryAddress || '').trim() || String(existing.delivery_address || '').trim()
+  const moveDateForRow =
+    normalizeMoveDateValue(wizard.moveDate) || normalizeMoveDateValue(existing.move_date) || wizard.moveDate
 
   const templateParams = buildQuoteEmailTemplateParams({
-    name: wizard.fullName,
+    name: nameForRow,
     email: emailForRow,
     phone: phoneForRow,
     service: serviceType,
-    pickup: wizard.pickupAddress,
-    delivery: wizard.deliveryAddress,
-    move_date: wizard.moveDate,
+    pickup: pickupForRow,
+    delivery: deliveryForRow,
+    move_date: moveDateForRow,
     quote_ref: ref,
     details: fullSummaryText,
     inventory: formatInventoryRowsForEmail(invRowsForParams),
@@ -550,6 +594,8 @@ export function buildAdminEditBookingPatch({
       special_stair_fee_per_floor: l.specialStairFeePerFloor ?? null,
     }
   })
+  const existingInventory = Array.isArray(existing.inventory) ? existing.inventory : []
+  const inventoryForSave = inventoryJson.length ? inventoryJson : existingInventory
 
   const built = buildQuoteRowFromTemplateParams(templateParams, extras, {
     quote_ref: ref,
@@ -586,7 +632,7 @@ export function buildAdminEditBookingPatch({
         ? new Date().toISOString()
         : null,
     details,
-    inventory: inventoryJson.length ? inventoryJson : [],
+    inventory: inventoryForSave,
     pricing: formatQuoteBreakdownLines(breakdown),
   })
 

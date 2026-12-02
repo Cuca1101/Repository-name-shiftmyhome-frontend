@@ -773,10 +773,13 @@ export default function AvailableJobDetails() {
                 />
               ) : null}
               {fullPageDispatch || tab === 'overview' ? (
-                <AdminCard title="Driver extra charges">
+                <AdminCard title="Extra charges">
                   <JobExtraChargesPanel
                     quoteId={q.id}
                     quoteRef={q.quote_ref || ''}
+                    jobId={photoJobId || linkedJob?.id || null}
+                    customerEmail={q.email || ''}
+                    customerName={q.full_name || ''}
                   />
                 </AdminCard>
               ) : null}
