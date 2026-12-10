@@ -322,8 +322,24 @@ export default function QuoteStepAddressCard({
         }
       }
 
-      if ((!list || list.length === 0) && hasMapboxAddressSearch()) {
-        list = await suggestMapboxUkPlaces(text)
+      const listHasStreet = (rows) =>
+        Array.isArray(rows) &&
+        rows.some((item) => {
+          const label = String(item?.label || item?.main || item?.place?.formattedAddress || '')
+          const street = String(item?.place?.street || '')
+          if (item?.place?.houseNumber || item?.door) return true
+          return /\b(street|st|road|rd|drive|dr|avenue|ave|lane|close|crescent|place|terrace|way|walk|court|gardens|park|brae|wynd)\b/i.test(
+            `${label} ${street}`,
+          )
+        })
+
+      // Postcode-only Google hits (or empty Google) → Mapbox streets around that postcode.
+      if (
+        hasMapboxAddressSearch() &&
+        (list.length === 0 || (isUkPostcodeQuery(text) && !listHasStreet(list)))
+      ) {
+        const mapboxList = await suggestMapboxUkPlaces(text)
+        if (mapboxList.length > 0) list = mapboxList
       }
 
       if (requestRef.current !== requestId) return

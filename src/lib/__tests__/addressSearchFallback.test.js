@@ -23,3 +23,15 @@ test('mapbox feature becomes a place with coords and postcode for pricing', () =
   assert.ok(place.formattedAddress.includes('Carmunnock'))
   assert.ok(!/United Kingdom/i.test(place.formattedAddress))
 })
+
+test('mapbox reverse-style address keeps door number and street for G44 4RF', () => {
+  const place = placeFromMapboxFeature(
+    '49 Kingswood Drive, Glasgow, G44 4RF, United Kingdom',
+    -4.2465,
+    55.8242,
+    'address.kingswood',
+  )
+  assert.equal(place.houseNumber, '49')
+  assert.match(place.street, /Kingswood Drive/i)
+  assert.equal(place.postcode, 'G44 4RF')
+})

@@ -8,6 +8,12 @@ import {
   searchGeocodingSuggestions,
 } from './mapboxRouteApi'
 
+const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i
+
+function isUkPostcodeQuery(value) {
+  return UK_POSTCODE.test(String(value || '').trim())
+}
+
 function mapboxToken() {
   return String(import.meta.env.VITE_MAPBOX_TOKEN || '').trim()
 }
@@ -15,6 +21,9 @@ function mapboxToken() {
 export function hasMapboxAddressSearch() {
   return Boolean(mapboxToken())
 }
+
+const STREET_WORD =
+  /\b(street|st|road|rd|drive|dr|grove|avenue|ave|lane|ln|close|crescent|cres|place|pl|terrace|way|walk|court|ct|gardens|garden|row|park|hill|view|parade|square|mews|rise|gate|green|brae|wynd|loan)\b/i
 
 /**
  * @param {string} placeName
@@ -48,6 +57,169 @@ export function placeFromMapboxFeature(placeName, lng, lat, id) {
   }
 }
 
+function suggestionRow(place, id) {
+  if (!place?.formattedAddress || place.lng == null || place.lat == null) return null
+  return {
+    id: id || place.placeId || place.formattedAddress,
+    source: 'mapbox',
+    label: place.formattedAddress,
+    main: place.formattedAddress,
+    secondary: '',
+    door: place.houseNumber,
+    place,
+  }
+}
+
+function showsStreet(item) {
+  const label = String(item?.label || item?.main || item?.place?.formattedAddress || '')
+  const street = String(item?.place?.street || '')
+  if (item?.place?.houseNumber) return true
+  if (STREET_WORD.test(label) || STREET_WORD.test(street)) return true
+  return Boolean(street && !isUkPostcodeQuery(street))
+}
+
+function compactPostcode(value) {
+  return String(value || '').replace(/\s+/g, '').toLowerCase()
+}
+
+/**
+ * @param {number} lng
+ * @param {number} lat
+ * @param {string} token
+ */
+async function reverseAddressFeatures(lng, lat, token) {
+  try {
+    const url = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json`)
+    url.searchParams.set('access_token', token)
+    url.searchParams.set('types', 'address')
+    url.searchParams.set('limit', '8')
+    url.searchParams.set('country', 'gb')
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return []
+    const data = await res.json()
+    return (data.features || [])
+      .map((f) => {
+        const c = f.center
+        if (!Array.isArray(c) || c.length < 2) return null
+        return {
+          id: String(f.id || `${c[0]},${c[1]}`),
+          placeName: String(f.place_name || f.text || ''),
+          lng: c[0],
+          lat: c[1],
+        }
+      })
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * @param {number} lat
+ * @param {number} lng
+ */
+async function nearestRoadNames(lat, lng) {
+  try {
+    const response = await fetch(
+      `https://router.project-osrm.org/nearest/v1/driving/${lng},${lat}?number=8`,
+      { signal: AbortSignal.timeout(8000) },
+    )
+    if (!response.ok) return []
+    const data = await response.json()
+    const names = []
+    for (const point of data.waypoints || []) {
+      const name = String(point.name || '').trim()
+      if (!name || names.some((existing) => existing.toLowerCase() === name.toLowerCase())) continue
+      names.push(name)
+      if (names.length === 4) break
+    }
+    return names
+  } catch {
+    return []
+  }
+}
+
+/**
+ * @param {string} query
+ * @param {string} token
+ * @param {{ lng: number, lat: number }} proximity
+ */
+async function searchAddressesNear(query, token, proximity) {
+  try {
+    const path = encodeURIComponent(query.trim())
+    const url = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${path}.json`)
+    url.searchParams.set('access_token', token)
+    url.searchParams.set('country', 'gb')
+    url.searchParams.set('types', 'address')
+    url.searchParams.set('limit', '5')
+    url.searchParams.set('proximity', `${proximity.lng},${proximity.lat}`)
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return []
+    const data = await res.json()
+    return (data.features || [])
+      .map((f) => {
+        const c = f.center
+        if (!Array.isArray(c) || c.length < 2) return null
+        return {
+          id: String(f.id || `${c[0]},${c[1]}`),
+          placeName: String(f.place_name || f.text || ''),
+          lng: c[0],
+          lat: c[1],
+        }
+      })
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Turn a bare UK postcode into street / door suggestions around that postcode.
+ * @param {string} postcode
+ * @param {string} token
+ */
+async function streetsForPostcode(postcode, token) {
+  const pc = extractUkPostcode(postcode) || String(postcode || '').trim()
+  const compactWanted = compactPostcode(pc)
+  if (!pc || !token) return []
+
+  const anchorFeatures = await searchGeocodingSuggestions(pc, token)
+  const anchor =
+    anchorFeatures.find((f) => compactPostcode(extractUkPostcode(f.placeName)) === compactWanted) ||
+    anchorFeatures[0]
+  if (!anchor || anchor.lng == null || anchor.lat == null) return []
+
+  /** @type {Map<string, NonNullable<ReturnType<typeof suggestionRow>>>} */
+  const byLabel = new Map()
+  const addFeature = (feature, { requireExactPostcode = false } = {}) => {
+    const place = placeFromMapboxFeature(feature.placeName, feature.lng, feature.lat, feature.id)
+    const row = suggestionRow(place, feature.id)
+    if (!row || !showsStreet(row)) return
+    const featurePc = compactPostcode(place.postcode)
+    if (requireExactPostcode && featurePc !== compactWanted) return
+    if (compactWanted && featurePc && !featurePc.startsWith(compactWanted.slice(0, 3))) return
+    const key = row.label.toLowerCase()
+    if (!byLabel.has(key)) byLabel.set(key, row)
+  }
+
+  const reverse = await reverseAddressFeatures(anchor.lng, anchor.lat, token)
+  for (const feature of reverse) addFeature(feature)
+
+  const roads = await nearestRoadNames(anchor.lat, anchor.lng)
+  for (const road of roads) {
+    const hits = await searchAddressesNear(`${road}, ${pc}`, token, {
+      lng: anchor.lng,
+      lat: anchor.lat,
+    })
+    for (const feature of hits) addFeature(feature)
+    if (byLabel.size >= 8) break
+  }
+
+  const rows = [...byLabel.values()]
+  const exact = rows.filter((row) => compactPostcode(row.place?.postcode) === compactWanted)
+  return (exact.length > 0 ? exact : rows).slice(0, 8)
+}
+
 /**
  * Autocomplete rows compatible with QuoteStepAddressCard / MapboxAddressField.
  * @param {string} query
@@ -56,31 +228,27 @@ export async function suggestMapboxUkPlaces(query) {
   const token = mapboxToken()
   const text = String(query || '').trim()
   if (!token || text.length < 2) return []
+
+  if (isUkPostcodeQuery(text)) {
+    const streets = await streetsForPostcode(text, token)
+    if (streets.length > 0) return streets
+  }
+
   const features = await searchGeocodingSuggestions(text, token)
   const wantedPc = extractUkPostcode(text)
-  const compactWanted = wantedPc.replace(/\s+/g, '').toLowerCase()
+  const compactWanted = compactPostcode(wantedPc)
   const mapped = features
-    .map((feature) => {
-      const place = placeFromMapboxFeature(feature.placeName, feature.lng, feature.lat, feature.id)
-      if (!place.formattedAddress || place.lng == null || place.lat == null) return null
-      return {
-        id: feature.id,
-        source: 'mapbox',
-        label: place.formattedAddress,
-        main: place.formattedAddress,
-        secondary: '',
-        door: place.houseNumber,
-        place,
-      }
-    })
+    .map((feature) =>
+      suggestionRow(
+        placeFromMapboxFeature(feature.placeName, feature.lng, feature.lat, feature.id),
+        feature.id,
+      ),
+    )
     .filter(Boolean)
 
-  // Exact UK postcode searches should not return unrelated English postcodes with the same inward code.
   if (!compactWanted) return mapped
   const matched = mapped.filter((item) => {
-    const compact = String(item.place?.postcode || extractUkPostcode(item.label) || '')
-      .replace(/\s+/g, '')
-      .toLowerCase()
+    const compact = compactPostcode(item.place?.postcode || extractUkPostcode(item.label))
     return compact === compactWanted || compact.startsWith(compactWanted.slice(0, 4))
   })
   return matched.length > 0 ? matched : mapped
