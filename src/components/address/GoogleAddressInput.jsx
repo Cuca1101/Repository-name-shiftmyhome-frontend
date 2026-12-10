@@ -3,16 +3,21 @@ import {
   ADDRESS_SEARCH_PAUSE_MS,
   GOOGLE_ADDRESS_MIN_QUERY,
   createAddressSessionToken,
-  hasGoogleMapsKey,
   placeFromPrediction,
-  suggestUkPlaces,
+  withPlaceCoordinates,
 } from '../../lib/googlePlaces'
+import {
+  hasUkAddressSearch,
+  isDirectoryStyleSuggestion,
+  searchUkAddressSuggestions,
+} from '../../lib/ukAddressSearch'
+
 const GOOGLE_ATTRIBUTION_SRC =
   'https://maps.gstatic.com/mapfiles/api-3/images/powered-by-google-on-white3.png'
 
 /**
- * Plain address input with Google Places suggestions.
- * If Places is unavailable, the customer can still type and submit the address.
+ * Plain address input with the shared UK address suggestion pipeline.
+ * If search is unavailable, the customer can still type and submit the address.
  *
  * @param {{
  *   id: string,
@@ -47,7 +52,7 @@ export default function GoogleAddressInput({
   const [searching, setSearching] = useState(false)
   const [note, setNote] = useState('')
 
-  const enabled = hasGoogleMapsKey()
+  const enabled = hasUkAddressSearch()
 
   const ensureSession = useCallback(async () => {
     if (!sessionRef.current) sessionRef.current = await createAddressSessionToken()
@@ -79,14 +84,22 @@ export default function GoogleAddressInput({
     setSearching(true)
     const timer = window.setTimeout(async () => {
       try {
-        const token = await ensureSession()
+        const { results, unavailable, googleFailed } = await searchUkAddressSuggestions(query, {
+          ensureSession,
+        })
         if (requestRef.current !== requestId) return
-        const results = await suggestUkPlaces(query, token)
-        if (requestRef.current !== requestId) return
+        if (googleFailed) sessionRef.current = null
         lastQueryRef.current = query
         setSuggestions(results)
-        setOpen(true)
-        setNote(results.length === 0 ? 'No matching addresses. You can keep what you typed.' : '')
+        setOpen(results.length > 0 || !unavailable)
+        if (results.length > 0) {
+          setNote('')
+        } else if (unavailable) {
+          setOpen(false)
+          setNote('Address search is unavailable. You can type the full address.')
+        } else {
+          setNote('No matching addresses. You can keep what you typed.')
+        }
       } catch {
         if (requestRef.current !== requestId) return
         setSuggestions([])
@@ -114,9 +127,11 @@ export default function GoogleAddressInput({
     pickingRef.current = true
     setSearching(true)
     try {
-      const place = await placeFromPrediction(item.prediction)
+      const place = isDirectoryStyleSuggestion(item)
+        ? await withPlaceCoordinates(item.place)
+        : await placeFromPrediction(item.prediction)
       sessionRef.current = null
-      if (place.formattedAddress) {
+      if (place?.formattedAddress) {
         lockedValueRef.current = place.formattedAddress
         onPlace(place)
         setNote('')

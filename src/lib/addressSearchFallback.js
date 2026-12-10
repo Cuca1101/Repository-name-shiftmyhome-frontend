@@ -70,6 +70,26 @@ function suggestionRow(place, id) {
   }
 }
 
+/** Street line without a door number — postcode search asks for the number after pick. */
+function streetOnlyRow(place, id) {
+  const street = String(place?.street || '')
+    .replace(/^\d+[A-Za-z]?\s+/, '')
+    .trim()
+  if (!street || isUkPostcodeQuery(street)) return null
+  const town = String(place?.town || '').trim()
+  const postcode = String(place?.postcode || '').trim()
+  const label = [street, town, postcode].filter(Boolean).join(', ')
+  return suggestionRow(
+    {
+      ...place,
+      houseNumber: '',
+      street,
+      formattedAddress: label,
+    },
+    id || `street:${street}:${postcode}`.toLowerCase(),
+  )
+}
+
 function showsStreet(item) {
   const label = String(item?.label || item?.main || item?.place?.formattedAddress || '')
   const street = String(item?.place?.street || '')
@@ -174,7 +194,7 @@ async function searchAddressesNear(query, token, proximity) {
 }
 
 /**
- * Turn a bare UK postcode into street / door suggestions around that postcode.
+ * Turn a bare UK postcode into unique street suggestions (no door numbers).
  * @param {string} postcode
  * @param {string} token
  */
@@ -183,39 +203,66 @@ async function streetsForPostcode(postcode, token) {
   const compactWanted = compactPostcode(pc)
   if (!pc || !token) return []
 
-  const anchorFeatures = await searchGeocodingSuggestions(pc, token)
+  const anchorFeatures = await searchGeocodingSuggestions(pc, token, { types: 'postcode' })
+  const fallbackAnchors =
+    anchorFeatures.length > 0 ? anchorFeatures : await searchGeocodingSuggestions(pc, token)
   const anchor =
-    anchorFeatures.find((f) => compactPostcode(extractUkPostcode(f.placeName)) === compactWanted) ||
-    anchorFeatures[0]
+    fallbackAnchors.find((f) => compactPostcode(extractUkPostcode(f.placeName)) === compactWanted) ||
+    fallbackAnchors[0]
   if (!anchor || anchor.lng == null || anchor.lat == null) return []
 
   /** @type {Map<string, NonNullable<ReturnType<typeof suggestionRow>>>} */
-  const byLabel = new Map()
-  const addFeature = (feature, { requireExactPostcode = false } = {}) => {
+  const byStreet = new Map()
+  const addFeature = (feature) => {
     const place = placeFromMapboxFeature(feature.placeName, feature.lng, feature.lat, feature.id)
-    const row = suggestionRow(place, feature.id)
+    const row = streetOnlyRow(place, feature.id)
     if (!row || !showsStreet(row)) return
     const featurePc = compactPostcode(place.postcode)
-    if (requireExactPostcode && featurePc !== compactWanted) return
-    if (compactWanted && featurePc && !featurePc.startsWith(compactWanted.slice(0, 3))) return
-    const key = row.label.toLowerCase()
-    if (!byLabel.has(key)) byLabel.set(key, row)
+    if (compactWanted && featurePc && featurePc !== compactWanted) {
+      if (!featurePc.startsWith(compactWanted.slice(0, 3))) return
+    }
+    const key = `${row.place.street}|${featurePc || compactWanted}`.toLowerCase()
+    if (!byStreet.has(key)) byStreet.set(key, row)
   }
 
   const reverse = await reverseAddressFeatures(anchor.lng, anchor.lat, token)
   for (const feature of reverse) addFeature(feature)
 
+  const anchorPlace = placeFromMapboxFeature(anchor.placeName, anchor.lng, anchor.lat, anchor.id)
+  const area = String(anchorPlace.town || '').trim()
   const roads = await nearestRoadNames(anchor.lat, anchor.lng)
   for (const road of roads) {
+    // Prefer the known road name even when reverse geocode only returned door pins.
+    const roadRow = streetOnlyRow(
+      {
+        source: 'mapbox',
+        formattedAddress: [road, area, pc].filter(Boolean).join(', '),
+        houseNumber: '',
+        subpremise: '',
+        street: road,
+        town: area,
+        postcode: pc,
+        country: 'United Kingdom',
+        placeId: `road:${road}:${pc}`,
+        lat: anchor.lat,
+        lng: anchor.lng,
+      },
+      `road:${road}:${pc}`,
+    )
+    if (roadRow) {
+      const key = `${road}|${compactWanted}`.toLowerCase()
+      if (!byStreet.has(key)) byStreet.set(key, roadRow)
+    }
+
     const hits = await searchAddressesNear(`${road}, ${pc}`, token, {
       lng: anchor.lng,
       lat: anchor.lat,
     })
     for (const feature of hits) addFeature(feature)
-    if (byLabel.size >= 8) break
+    if (byStreet.size >= 8) break
   }
 
-  const rows = [...byLabel.values()]
+  const rows = [...byStreet.values()]
   const exact = rows.filter((row) => compactPostcode(row.place?.postcode) === compactWanted)
   return (exact.length > 0 ? exact : rows).slice(0, 8)
 }
@@ -234,7 +281,14 @@ export async function suggestMapboxUkPlaces(query) {
     if (streets.length > 0) return streets
   }
 
-  const features = await searchGeocodingSuggestions(text, token)
+  // Prefer door/street hits when the customer types a full or partial address.
+  let features = await searchGeocodingSuggestions(text, token, { types: 'address', limit: 8 })
+  if (features.length === 0) {
+    features = await searchGeocodingSuggestions(text, token, {
+      types: 'address,place,locality,neighborhood,postcode',
+      limit: 8,
+    })
+  }
   const wantedPc = extractUkPostcode(text)
   const compactWanted = compactPostcode(wantedPc)
   const mapped = features

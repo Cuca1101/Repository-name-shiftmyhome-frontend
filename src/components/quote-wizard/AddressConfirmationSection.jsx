@@ -13,15 +13,14 @@ import {
   addressPlacePatch,
   createAddressSessionToken,
   emptyAddressPlacePatch,
-  hasGoogleMapsKey,
   GOOGLE_ADDRESS_MIN_QUERY,
-  isUkPostcodeQuery,
   placeFromPrediction,
-  suggestUkPlaces,
   withPlaceCoordinates,
-  withPostcodeStreets,
 } from '../../lib/googlePlaces'
-import { lookupDirectoryPostcode } from '../../lib/snapAddress'
+import {
+  isDirectoryStyleSuggestion,
+  searchUkAddressSuggestions,
+} from '../../lib/ukAddressSearch'
 import {
   contactDetailsComplete,
   isDropoffSameAsPickup,
@@ -416,7 +415,7 @@ function PlaceSearch({ side, data, onChange, confirmed }) {
   async function runSearch() {
     const typed = query.trim()
     setNotice('')
-    if (typed.length < 2) {
+    if (typed.length < GOOGLE_ADDRESS_MIN_QUERY) {
       setResults([])
       setNotice(EMPTY_MESSAGE)
       return
@@ -425,23 +424,12 @@ function PlaceSearch({ side, data, onChange, confirmed }) {
     requestRef.current = requestId
     setSearching(true)
     try {
-      const directory = await lookupDirectoryPostcode(typed)
-      if (requestRef.current !== requestId) return
-      if (directory.length > 0) {
-        sessionRef.current = null
-        setResults(directory)
-        setNotice('')
-        return
-      }
-      if (!hasGoogleMapsKey() || typed.length < GOOGLE_ADDRESS_MIN_QUERY) {
-        setResults([])
-        setNotice(EMPTY_MESSAGE)
-        return
-      }
-      if (!sessionRef.current) sessionRef.current = await createAddressSessionToken()
-      if (requestRef.current !== requestId) return
-      const found = await suggestUkPlaces(typed, sessionRef.current)
-      const list = isUkPostcodeQuery(typed) ? await withPostcodeStreets(typed, found) : found
+      const { results: list } = await searchUkAddressSuggestions(typed, {
+        ensureSession: async () => {
+          if (!sessionRef.current) sessionRef.current = await createAddressSessionToken()
+          return sessionRef.current
+        },
+      })
       if (requestRef.current !== requestId) return
       setResults(list)
       setNotice(list.length ? '' : EMPTY_MESSAGE)
@@ -459,7 +447,7 @@ function PlaceSearch({ side, data, onChange, confirmed }) {
     setSearching(true)
     setNotice('')
     try {
-      const directory = item.source === 'snap' || item.source === 'ideal'
+      const directory = isDirectoryStyleSuggestion(item)
       const place = directory ? await withPlaceCoordinates(item.place) : await placeFromPrediction(item.prediction)
       sessionRef.current = null
       if (!place?.formattedAddress) {

@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MIN_MANUAL_ADDRESS_LENGTH } from '../../lib/addressConfirmation'
-import {
-  geocodeUkAddressFallback,
-  hasMapboxAddressSearch,
-  suggestMapboxUkPlaces,
-} from '../../lib/addressSearchFallback'
+import { geocodeUkAddressFallback, hasMapboxAddressSearch } from '../../lib/addressSearchFallback'
 import {
   ADDRESS_SEARCH_PAUSE_MS,
   GOOGLE_ADDRESS_MIN_QUERY,
@@ -15,8 +11,13 @@ import {
   findUkAddressByText,
   hasGoogleMapsKey,
   placeFromPrediction,
-  suggestUkPlaces,
+  withPlaceCoordinates,
 } from '../../lib/googlePlaces'
+import {
+  hasUkAddressSearch,
+  isDirectoryStyleSuggestion,
+  searchUkAddressSuggestions,
+} from '../../lib/ukAddressSearch'
 import { applyWizardPatch } from '../../lib/wizardStateUpdate'
 import { useFloatingPanelBelow } from './useFloatingPanelBelow'
 
@@ -170,12 +171,17 @@ export default function MapboxAddressField({
       setSearching(true)
       setSearchNote('')
       try {
-        const place =
-          item?.place && (item.source === 'mapbox' || item.place.lng != null)
-            ? item.place
-            : await placeFromPrediction(item.prediction)
+        let place = isDirectoryStyleSuggestion(item)
+          ? await withPlaceCoordinates(item.place)
+          : await placeFromPrediction(item.prediction)
+        if (place && (place.lng == null || place.lat == null) && item?.label) {
+          place = await withPlaceCoordinates({
+            ...place,
+            formattedAddress: place.formattedAddress || item.label,
+          })
+        }
         endSession()
-        if (!place.formattedAddress || place.lng == null || place.lat == null) {
+        if (!place?.formattedAddress || place.lng == null || place.lat == null) {
           setSearchNote('Address search is unavailable. You can type the full address.')
           return
         }
@@ -208,7 +214,7 @@ export default function MapboxAddressField({
   const geocodeManualAddress = useCallback(async () => {
     const trimmed = (address || '').trim()
     if (selectedFromList || trimmed.length < MIN_MANUAL_ADDRESS_LENGTH) return
-    if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) return
+    if (!hasUkAddressSearch()) return
     // Clicking a suggestion blurs the input; the picked place must win over the typed-text lookup.
     const pickedSinceTyping = () =>
       pickingRef.current ||
@@ -254,8 +260,7 @@ export default function MapboxAddressField({
 
   useEffect(() => {
     const query = (address || '').trim()
-    const canSearch = hasGoogleMapsKey() || hasMapboxAddressSearch()
-    if (!canSearch || query.length < GOOGLE_ADDRESS_MIN_QUERY) {
+    if (!hasUkAddressSearch() || query.length < GOOGLE_ADDRESS_MIN_QUERY) {
       setSuggestions([])
       setSearching(false)
       lastQueryRef.current = ''
@@ -278,29 +283,18 @@ export default function MapboxAddressField({
     setSearching(true)
 
     debounceRef.current = window.setTimeout(async () => {
-      let results = []
-      let googleFailed = false
       try {
-        if (hasGoogleMapsKey()) {
-          try {
-            const token = await ensureSession()
-            if (requestRef.current !== requestId || !rootRef.current) return
-            results = await suggestUkPlaces(query, token)
-          } catch {
-            googleFailed = true
-            endSession()
-          }
-        }
-        if ((!results || results.length === 0) && hasMapboxAddressSearch()) {
-          results = await suggestMapboxUkPlaces(query)
-        }
+        const { results, unavailable, googleFailed } = await searchUkAddressSuggestions(query, {
+          ensureSession,
+        })
         if (requestRef.current !== requestId || !rootRef.current) return
+        if (googleFailed) endSession()
         lastQueryRef.current = query
         setSuggestions(results)
-        setOpen(results.length > 0 || !googleFailed)
+        setOpen(results.length > 0 || !unavailable)
         if (results.length > 0) {
           setSearchNote('')
-        } else if (googleFailed && !hasMapboxAddressSearch()) {
+        } else if (unavailable) {
           setOpen(false)
           setSearchNote('Address search is unavailable. You can type the full address.')
         } else {
@@ -350,7 +344,7 @@ export default function MapboxAddressField({
     }
   }, [])
 
-  if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) {
+  if (!hasUkAddressSearch()) {
     return null
   }
 

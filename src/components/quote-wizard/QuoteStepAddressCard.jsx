@@ -11,16 +11,14 @@ import {
   hasGoogleMapsKey,
   isUkPostcodeQuery,
   placeFromPrediction,
-  suggestUkPlaces,
   withPlaceCoordinates,
-  withPostcodeStreets,
 } from '../../lib/googlePlaces'
+import { geocodeUkAddressFallback, hasMapboxAddressSearch } from '../../lib/addressSearchFallback'
 import {
-  geocodeUkAddressFallback,
-  hasMapboxAddressSearch,
-  suggestMapboxUkPlaces,
-} from '../../lib/addressSearchFallback'
-import { lookupDirectoryPostcode } from '../../lib/snapAddress'
+  hasUkAddressSearch,
+  isDirectoryStyleSuggestion,
+  searchUkAddressSuggestions,
+} from '../../lib/ukAddressSearch'
 import { applyWizardPatch } from '../../lib/wizardStateUpdate'
 
 const PROPERTY_TYPES = ['House', 'Flat / apartment', 'Bungalow', 'Commercial', 'Other']
@@ -39,7 +37,7 @@ function addressPrefix(addressKey) {
 }
 
 function directoryResult(item) {
-  return item?.source === 'snap' || item?.source === 'ideal' || item?.source === 'mapbox' || Boolean(item?.place)
+  return isDirectoryStyleSuggestion(item)
 }
 
 /** A bare postcode is a step, not a finished address. A street line that includes one is selectable. */
@@ -292,64 +290,19 @@ export default function QuoteStepAddressCard({
     const requestId = requestRef.current + 1
     requestRef.current = requestId
     setSearching(true)
-    let list = []
-    let googleFailed = false
     try {
-      try {
-        const directory = await lookupDirectoryPostcode(text)
-        if (requestRef.current !== requestId) return
-        if (directory.length > 0) {
-          lastQueryRef.current = text
-          setResults(directory)
-          setActiveIndex(0)
-          setOpen(true)
-          setNotice('')
-          return
-        }
-      } catch {
-        // Snap / Ideal can fail; keep going with Google or Mapbox.
-      }
-
-      if (hasGoogleMapsKey()) {
-        try {
-          const token = await ensureSession()
-          if (requestRef.current !== requestId) return
-          const found = await suggestUkPlaces(text, token)
-          list = isUkPostcodeQuery(text) ? await withPostcodeStreets(text, found) : found
-        } catch {
-          googleFailed = true
-          endSession()
-        }
-      }
-
-      const listHasStreet = (rows) =>
-        Array.isArray(rows) &&
-        rows.some((item) => {
-          const label = String(item?.label || item?.main || item?.place?.formattedAddress || '')
-          const street = String(item?.place?.street || '')
-          if (item?.place?.houseNumber || item?.door) return true
-          return /\b(street|st|road|rd|drive|dr|avenue|ave|lane|close|crescent|place|terrace|way|walk|court|gardens|park|brae|wynd)\b/i.test(
-            `${label} ${street}`,
-          )
-        })
-
-      // Postcode-only Google hits (or empty Google) → Mapbox streets around that postcode.
-      if (
-        hasMapboxAddressSearch() &&
-        (list.length === 0 || (isUkPostcodeQuery(text) && !listHasStreet(list)))
-      ) {
-        const mapboxList = await suggestMapboxUkPlaces(text)
-        if (mapboxList.length > 0) list = mapboxList
-      }
-
+      const { results: list, unavailable, googleFailed } = await searchUkAddressSuggestions(text, {
+        ensureSession,
+      })
       if (requestRef.current !== requestId) return
+      if (googleFailed) endSession()
       lastQueryRef.current = text
       setResults(list)
       setActiveIndex(list.length > 0 ? 0 : -1)
       setOpen(list.length > 0)
       if (list.length > 0) {
         setNotice('')
-      } else if (googleFailed && !hasMapboxAddressSearch()) {
+      } else if (unavailable) {
         setNotice('Address search is unavailable. You can type the full address.')
       } else {
         setNotice(EMPTY_MESSAGE)
@@ -515,7 +468,7 @@ export default function QuoteStepAddressCard({
   async function geocodeManual(base) {
     const text = composeStreetAddress(String(base || '').trim(), houseNumber)
     if (text.length < MIN_MANUAL_ADDRESS_LENGTH) return
-    if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) return
+    if (!hasUkAddressSearch()) return
     const requestId = manualGeocodeRef.current + 1
     manualGeocodeRef.current = requestId
     try {

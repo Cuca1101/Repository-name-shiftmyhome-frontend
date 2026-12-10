@@ -13,12 +13,12 @@ import SpecialItemLiftSuitability from '../SpecialItemLiftSuitability'
 import Step1ArrivalFields from '../Step1ArrivalFields'
 import QuoteMoveDateCalendar from '../QuoteMoveDateCalendar'
 import useMobileQuoteLayout from '../../../hooks/useMobileQuoteLayout'
+import { hasUkAddressSearch } from '../../../lib/ukAddressSearch'
 
 const PROPERTY_TYPES = ['House', 'Flat / apartment', 'Bungalow', 'Commercial', 'Other']
 
 const HAS_MAPBOX = Boolean(import.meta.env.VITE_MAPBOX_TOKEN)
-const HAS_ADDRESS_SEARCH =
-  Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY) || Boolean(import.meta.env.VITE_MAPBOX_TOKEN)
+const HAS_ADDRESS_SEARCH = hasUkAddressSearch()
 
 const input =
   'box-border min-h-[34px] w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm leading-snug text-slate-900 shadow-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/25 sm:min-h-[48px] sm:rounded-xl sm:px-4 sm:text-base'

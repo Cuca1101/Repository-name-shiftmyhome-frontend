@@ -91,17 +91,23 @@ async function geocodeUkPostcodeAnchor(postcode, token) {
  * @param {string} token
  * @returns {Promise<Array<{ id: string, placeName: string, lng: number, lat: number }>>}
  */
-export async function searchGeocodingSuggestions(query, token) {
+/**
+ * @param {string} query
+ * @param {string} token
+ * @param {{ types?: string, limit?: number }} [opts]
+ */
+export async function searchGeocodingSuggestions(query, token, opts = {}) {
   if (!query?.trim() || query.trim().length < 2 || !token) return []
   try {
     const path = encodeURIComponent(query.trim())
     const url = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${path}.json`)
     url.searchParams.set('access_token', token)
     url.searchParams.set('autocomplete', 'true')
-    url.searchParams.set('limit', '6')
+    url.searchParams.set('limit', String(opts.limit || 8))
     url.searchParams.set(
       'types',
-      'country,region,district,place,locality,neighborhood,address,postcode',
+      opts.types ||
+        'country,region,district,place,locality,neighborhood,address,postcode',
     )
     url.searchParams.set('country', 'gb')
     const res = await fetch(url.toString())
