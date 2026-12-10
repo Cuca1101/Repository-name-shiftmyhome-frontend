@@ -57,7 +57,9 @@ export async function suggestMapboxUkPlaces(query) {
   const text = String(query || '').trim()
   if (!token || text.length < 2) return []
   const features = await searchGeocodingSuggestions(text, token)
-  return features
+  const wantedPc = extractUkPostcode(text)
+  const compactWanted = wantedPc.replace(/\s+/g, '').toLowerCase()
+  const mapped = features
     .map((feature) => {
       const place = placeFromMapboxFeature(feature.placeName, feature.lng, feature.lat, feature.id)
       if (!place.formattedAddress || place.lng == null || place.lat == null) return null
@@ -72,6 +74,16 @@ export async function suggestMapboxUkPlaces(query) {
       }
     })
     .filter(Boolean)
+
+  // Exact UK postcode searches should not return unrelated English postcodes with the same inward code.
+  if (!compactWanted) return mapped
+  const matched = mapped.filter((item) => {
+    const compact = String(item.place?.postcode || extractUkPostcode(item.label) || '')
+      .replace(/\s+/g, '')
+      .toLowerCase()
+    return compact === compactWanted || compact.startsWith(compactWanted.slice(0, 4))
+  })
+  return matched.length > 0 ? matched : mapped
 }
 
 /**
