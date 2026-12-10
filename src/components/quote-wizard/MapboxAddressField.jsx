@@ -2,6 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MIN_MANUAL_ADDRESS_LENGTH } from '../../lib/addressConfirmation'
 import {
+  geocodeUkAddressFallback,
+  hasMapboxAddressSearch,
+  suggestMapboxUkPlaces,
+} from '../../lib/addressSearchFallback'
+import {
   ADDRESS_SEARCH_PAUSE_MS,
   GOOGLE_ADDRESS_MIN_QUERY,
   addressPlacePatch,
@@ -165,7 +170,10 @@ export default function MapboxAddressField({
       setSearching(true)
       setSearchNote('')
       try {
-        const place = await placeFromPrediction(item.prediction)
+        const place =
+          item?.place && (item.source === 'mapbox' || item.place.lng != null)
+            ? item.place
+            : await placeFromPrediction(item.prediction)
         endSession()
         if (!place.formattedAddress || place.lng == null || place.lat == null) {
           setSearchNote('Address search is unavailable. You can type the full address.')
@@ -199,7 +207,8 @@ export default function MapboxAddressField({
 
   const geocodeManualAddress = useCallback(async () => {
     const trimmed = (address || '').trim()
-    if (!hasGoogleMapsKey() || selectedFromList || trimmed.length < MIN_MANUAL_ADDRESS_LENGTH) return
+    if (selectedFromList || trimmed.length < MIN_MANUAL_ADDRESS_LENGTH) return
+    if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) return
     // Clicking a suggestion blurs the input; the picked place must win over the typed-text lookup.
     const pickedSinceTyping = () =>
       pickingRef.current ||
@@ -208,7 +217,17 @@ export default function MapboxAddressField({
     if (pickedSinceTyping()) return
 
     try {
-      const place = await findUkAddressByText(trimmed)
+      let place = null
+      if (hasGoogleMapsKey()) {
+        try {
+          place = await findUkAddressByText(trimmed)
+        } catch {
+          place = null
+        }
+      }
+      if ((!place || place.lng == null || place.lat == null) && hasMapboxAddressSearch()) {
+        place = await geocodeUkAddressFallback(trimmed)
+      }
       if (!place || place.lng == null || place.lat == null || !rootRef.current) return
       if (pickedSinceTyping()) return
       const patch = {
@@ -235,7 +254,8 @@ export default function MapboxAddressField({
 
   useEffect(() => {
     const query = (address || '').trim()
-    if (!hasGoogleMapsKey() || query.length < GOOGLE_ADDRESS_MIN_QUERY) {
+    const canSearch = hasGoogleMapsKey() || hasMapboxAddressSearch()
+    if (!canSearch || query.length < GOOGLE_ADDRESS_MIN_QUERY) {
       setSuggestions([])
       setSearching(false)
       lastQueryRef.current = ''
@@ -258,15 +278,34 @@ export default function MapboxAddressField({
     setSearching(true)
 
     debounceRef.current = window.setTimeout(async () => {
+      let results = []
+      let googleFailed = false
       try {
-        const token = await ensureSession()
-        if (requestRef.current !== requestId || !rootRef.current) return
-        const results = await suggestUkPlaces(query, token)
+        if (hasGoogleMapsKey()) {
+          try {
+            const token = await ensureSession()
+            if (requestRef.current !== requestId || !rootRef.current) return
+            results = await suggestUkPlaces(query, token)
+          } catch {
+            googleFailed = true
+            endSession()
+          }
+        }
+        if ((!results || results.length === 0) && hasMapboxAddressSearch()) {
+          results = await suggestMapboxUkPlaces(query)
+        }
         if (requestRef.current !== requestId || !rootRef.current) return
         lastQueryRef.current = query
         setSuggestions(results)
-        setOpen(true)
-        setSearchNote(results.length === 0 ? 'No matching addresses. You can keep what you typed.' : '')
+        setOpen(results.length > 0 || !googleFailed)
+        if (results.length > 0) {
+          setSearchNote('')
+        } else if (googleFailed && !hasMapboxAddressSearch()) {
+          setOpen(false)
+          setSearchNote('Address search is unavailable. You can type the full address.')
+        } else {
+          setSearchNote('No matching addresses. You can keep what you typed.')
+        }
       } catch {
         if (requestRef.current !== requestId) return
         setSuggestions([])
@@ -278,7 +317,7 @@ export default function MapboxAddressField({
     }, SEARCH_DEBOUNCE_MS)
 
     return () => window.clearTimeout(debounceRef.current)
-  }, [address, selectedFromList, ensureSession])
+  }, [address, selectedFromList, ensureSession, endSession])
 
   const isMobileCard = variant === 'mobile-card'
   const hasQuery = (address || '').trim().length >= GOOGLE_ADDRESS_MIN_QUERY
@@ -311,7 +350,7 @@ export default function MapboxAddressField({
     }
   }, [])
 
-  if (!hasGoogleMapsKey()) {
+  if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) {
     return null
   }
 

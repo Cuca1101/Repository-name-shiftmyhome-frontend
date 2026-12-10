@@ -15,6 +15,11 @@ import {
   withPlaceCoordinates,
   withPostcodeStreets,
 } from '../../lib/googlePlaces'
+import {
+  geocodeUkAddressFallback,
+  hasMapboxAddressSearch,
+  suggestMapboxUkPlaces,
+} from '../../lib/addressSearchFallback'
 import { lookupDirectoryPostcode } from '../../lib/snapAddress'
 import { applyWizardPatch } from '../../lib/wizardStateUpdate'
 
@@ -34,7 +39,7 @@ function addressPrefix(addressKey) {
 }
 
 function directoryResult(item) {
-  return item?.source === 'snap' || item?.source === 'ideal'
+  return item?.source === 'snap' || item?.source === 'ideal' || item?.source === 'mapbox' || Boolean(item?.place)
 }
 
 /** A bare postcode is a step, not a finished address. A street line that includes one is selectable. */
@@ -287,33 +292,52 @@ export default function QuoteStepAddressCard({
     const requestId = requestRef.current + 1
     requestRef.current = requestId
     setSearching(true)
+    let list = []
+    let googleFailed = false
     try {
-      const directory = await lookupDirectoryPostcode(text)
-      if (requestRef.current !== requestId) return
-      if (directory.length > 0) {
-        lastQueryRef.current = text
-        setResults(directory)
-        setActiveIndex(0)
-        setOpen(true)
-        setNotice('')
-        return
+      try {
+        const directory = await lookupDirectoryPostcode(text)
+        if (requestRef.current !== requestId) return
+        if (directory.length > 0) {
+          lastQueryRef.current = text
+          setResults(directory)
+          setActiveIndex(0)
+          setOpen(true)
+          setNotice('')
+          return
+        }
+      } catch {
+        // Snap / Ideal can fail; keep going with Google or Mapbox.
       }
-      if (!hasGoogleMapsKey()) {
-        setResults([])
-        setOpen(false)
-        setNotice('Type a postcode, street or full address.')
-        return
+
+      if (hasGoogleMapsKey()) {
+        try {
+          const token = await ensureSession()
+          if (requestRef.current !== requestId) return
+          const found = await suggestUkPlaces(text, token)
+          list = isUkPostcodeQuery(text) ? await withPostcodeStreets(text, found) : found
+        } catch {
+          googleFailed = true
+          endSession()
+        }
       }
-      const token = await ensureSession()
-      if (requestRef.current !== requestId) return
-      const found = await suggestUkPlaces(text, token)
-      const list = isUkPostcodeQuery(text) ? await withPostcodeStreets(text, found) : found
+
+      if ((!list || list.length === 0) && hasMapboxAddressSearch()) {
+        list = await suggestMapboxUkPlaces(text)
+      }
+
       if (requestRef.current !== requestId) return
       lastQueryRef.current = text
       setResults(list)
       setActiveIndex(list.length > 0 ? 0 : -1)
       setOpen(list.length > 0)
-      setNotice(list.length ? '' : EMPTY_MESSAGE)
+      if (list.length > 0) {
+        setNotice('')
+      } else if (googleFailed && !hasMapboxAddressSearch()) {
+        setNotice('Address search is unavailable. You can type the full address.')
+      } else {
+        setNotice(EMPTY_MESSAGE)
+      }
     } catch {
       if (requestRef.current !== requestId) return
       endSession()
@@ -474,11 +498,22 @@ export default function QuoteStepAddressCard({
 
   async function geocodeManual(base) {
     const text = composeStreetAddress(String(base || '').trim(), houseNumber)
-    if (!hasGoogleMapsKey() || text.length < MIN_MANUAL_ADDRESS_LENGTH) return
+    if (text.length < MIN_MANUAL_ADDRESS_LENGTH) return
+    if (!hasGoogleMapsKey() && !hasMapboxAddressSearch()) return
     const requestId = manualGeocodeRef.current + 1
     manualGeocodeRef.current = requestId
     try {
-      const place = await findUkAddressByText(text)
+      let place = null
+      if (hasGoogleMapsKey()) {
+        try {
+          place = await findUkAddressByText(text)
+        } catch {
+          place = null
+        }
+      }
+      if ((!place || place.lng == null || place.lat == null) && hasMapboxAddressSearch()) {
+        place = await geocodeUkAddressFallback(text)
+      }
       if (manualGeocodeRef.current !== requestId || !place || place.lng == null || place.lat == null) return
       const door = place.houseNumber || houseNumber
       const flat = String(apartment || '').trim() || place.subpremise || ''

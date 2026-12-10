@@ -307,7 +307,6 @@ export async function placeFromPrediction(prediction) {
  */
 export async function withPlaceCoordinates(place) {
   if (!place || (place.lng != null && place.lat != null)) return place
-  if (!hasGoogleMapsKey()) return place
   const queries = [
     place.formattedAddress,
     [place.houseNumber, place.street, place.town, place.postcode].filter(Boolean).join(', '),
@@ -315,20 +314,48 @@ export async function withPlaceCoordinates(place) {
   ]
     .map((query) => String(query || '').trim())
     .filter((query, index, all) => query.length >= MIN_QUERY_LENGTH && all.indexOf(query) === index)
-  for (const query of queries) {
-    const hit = await findUkAddressByText(query)
-    if (hit?.lng == null || hit?.lat == null) continue
-    return {
-      ...place,
-      lng: hit.lng,
-      lat: hit.lat,
-      placeId: place.placeId || hit.placeId,
-      town: place.town || hit.town,
-      postcode: place.postcode || hit.postcode,
-      street: place.street || hit.street,
-      houseNumber: place.houseNumber || hit.houseNumber,
-      formattedAddress: place.formattedAddress || hit.formattedAddress,
+
+  if (hasGoogleMapsKey()) {
+    for (const query of queries) {
+      try {
+        const hit = await findUkAddressByText(query)
+        if (hit?.lng == null || hit?.lat == null) continue
+        return {
+          ...place,
+          lng: hit.lng,
+          lat: hit.lat,
+          placeId: place.placeId || hit.placeId,
+          town: place.town || hit.town,
+          postcode: place.postcode || hit.postcode,
+          street: place.street || hit.street,
+          houseNumber: place.houseNumber || hit.houseNumber,
+          formattedAddress: place.formattedAddress || hit.formattedAddress,
+        }
+      } catch {
+        // Google Places may be quota-limited; Mapbox fills coordinates below.
+      }
     }
+  }
+
+  try {
+    const { geocodeUkAddressFallback } = await import('./addressSearchFallback.js')
+    for (const query of queries) {
+      const hit = await geocodeUkAddressFallback(query)
+      if (hit?.lng == null || hit?.lat == null) continue
+      return {
+        ...place,
+        lng: hit.lng,
+        lat: hit.lat,
+        placeId: place.placeId || hit.placeId,
+        town: place.town || hit.town,
+        postcode: place.postcode || hit.postcode,
+        street: place.street || hit.street,
+        houseNumber: place.houseNumber || hit.houseNumber,
+        formattedAddress: place.formattedAddress || hit.formattedAddress,
+      }
+    }
+  } catch {
+    /* Keep the place without coordinates. */
   }
   return place
 }
