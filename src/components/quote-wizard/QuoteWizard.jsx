@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CreditCard, Lock, ShieldCheck } from 'lucide-react'
+import { Component, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { QuoteWizardProvider, useQuoteWizard, initialWizardState, makeQuoteRef } from './QuoteWizardContext'
 import AdminPhoneBookingFinish from '../admin/AdminPhoneBookingFinish'
@@ -50,6 +50,57 @@ function step1ArrivalErrorMessage(feedback) {
   return /flexible from and until|exact arrival time|preferred arrival option/i.test(feedback.text)
     ? feedback.text
     : ''
+}
+
+class QuoteWizardErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error) {
+    console.error('[QuoteWizard] boundary', error)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="mx-auto max-w-lg rounded-2xl border border-red-200 bg-red-50 px-5 py-6 text-center shadow-sm">
+          <p className="text-base font-semibold text-red-900">Something went wrong loading this quote.</p>
+          <p className="mt-2 text-sm text-red-800">Refresh the page to try again. Your saved draft is kept when possible.</p>
+          <button
+            type="button"
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-bold text-white hover:bg-brand-700"
+            onClick={() => window.location.reload()}
+          >
+            Refresh page
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function QuoteWizardBootLoading({ title = 'Loading your quote…', detail = 'Getting pricing ready.' }) {
+  return (
+    <div
+      className="mx-auto flex min-h-[14rem] w-full max-w-xl flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center shadow-card"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+        <Loader2 className="h-7 w-7 animate-spin" strokeWidth={2.25} aria-hidden />
+      </div>
+      <p className="mt-4 text-base font-bold text-slate-900">{title}</p>
+      <p className="mt-1.5 text-sm text-slate-600">{detail}</p>
+    </div>
+  )
 }
 
 function QuoteWizardInner({
@@ -155,11 +206,19 @@ function QuoteWizardInner({
       return undefined
     }
     let cancelled = false
+    let timedOut = false
     setEditReady(false)
     setEditError('')
+    const loadTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        timedOut = true
+        setEditError('This quote is taking too long to load. Refresh and try again.')
+      }
+    }, 15000)
     fetchAdminPhoneBookingForEdit(editQuoteId)
       .then((loaded) => {
-        if (cancelled || !loaded) return
+        if (cancelled || timedOut || !loaded) return
+        window.clearTimeout(loadTimer)
         setWizard(loaded.wizard)
         setServiceType(loaded.serviceType || serviceType)
         setQuoteRef(loaded.quoteRef || quoteRef)
@@ -182,10 +241,12 @@ function QuoteWizardInner({
         setEditReady(true)
       })
       .catch((err) => {
+        window.clearTimeout(loadTimer)
         if (!cancelled) setEditError(err?.message || 'Could not load this quote.')
       })
     return () => {
       cancelled = true
+      window.clearTimeout(loadTimer)
     }
   }, [editQuoteId, savedQuoteId, setFeedback, setQuoteRef, setServiceType, setStep, setWizard])
 
@@ -679,7 +740,10 @@ function QuoteWizardInner({
               {editError}
             </p>
           ) : (
-            <p className="text-center text-slate-600">{editQuoteId ? 'Loading this quote…' : 'Loading…'}</p>
+            <QuoteWizardBootLoading
+              title={editQuoteId ? 'Loading this quote…' : 'Loading your quote…'}
+              detail={editQuoteId ? 'Opening the saved booking details.' : 'Getting pricing ready.'}
+            />
           )
         ) : isMobileLayout || step2MatchTablet ? (
           <div className={`quote-wizard-mobile-stack block min-w-0 max-w-full space-y-1.5 ${reviewLike ? 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(260px,340px)] md:items-start md:gap-4 md:space-y-0' : ''}`}>
@@ -887,21 +951,23 @@ export default function QuoteWizard({
   adminPhoneBooking = null,
 }) {
   return (
-    <QuoteWizardProvider
-      serviceType={serviceType}
-      allowServiceChange={allowServiceChange}
-      mode={adminPhoneBooking ? 'admin' : 'customer'}
-      adminEditQuoteId={adminPhoneBooking?.editQuoteId || null}
-    >
-      <QuoteWizardInner
-        compact={compact}
-        servicePreSelected={servicePreSelected}
-        pageChrome={pageChrome}
-        titleTag={titleTag}
-        titleId={titleId}
-        showStep1Back={showStep1Back}
-        adminPhoneBooking={adminPhoneBooking}
-      />
-    </QuoteWizardProvider>
+    <QuoteWizardErrorBoundary>
+      <QuoteWizardProvider
+        serviceType={serviceType}
+        allowServiceChange={allowServiceChange}
+        mode={adminPhoneBooking ? 'admin' : 'customer'}
+        adminEditQuoteId={adminPhoneBooking?.editQuoteId || null}
+      >
+        <QuoteWizardInner
+          compact={compact}
+          servicePreSelected={servicePreSelected}
+          pageChrome={pageChrome}
+          titleTag={titleTag}
+          titleId={titleId}
+          showStep1Back={showStep1Back}
+          adminPhoneBooking={adminPhoneBooking}
+        />
+      </QuoteWizardProvider>
+    </QuoteWizardErrorBoundary>
   )
 }

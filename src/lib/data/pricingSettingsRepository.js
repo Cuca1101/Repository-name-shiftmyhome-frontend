@@ -125,18 +125,23 @@ function writeLocalPricingCache(settings, updatedAt, source) {
 }
 
 /**
+ * @param {{ allowStale?: boolean }} [opts]
  * @returns {{ settings: import('../pricingCalculator.js').PricingSettings, updatedAt: string | null, missingKeys: string[] } | null}
  */
-function readFreshPricingCache() {
-  if (memoryPricingCache && Date.now() - memoryPricingCache.savedAt < PRICING_CACHE_TTL_MS) {
-    return memoryPricingCache
+function readPricingCache(opts = {}) {
+  const allowStale = Boolean(opts.allowStale)
+  if (memoryPricingCache) {
+    if (allowStale || Date.now() - memoryPricingCache.savedAt < PRICING_CACHE_TTL_MS) {
+      return memoryPricingCache
+    }
   }
   try {
     const sync = JSON.parse(localStorage.getItem(LS_PRICING_SYNC) || 'null')
     const source = String(sync?.source || '')
     if (source !== 'supabase' && source !== 'save') return null
     const cachedAt = new Date(sync.cachedAt || sync.updatedAt || 0).getTime()
-    if (!Number.isFinite(cachedAt) || Date.now() - cachedAt >= PRICING_CACHE_TTL_MS) return null
+    if (!Number.isFinite(cachedAt)) return null
+    if (!allowStale && Date.now() - cachedAt >= PRICING_CACHE_TTL_MS) return null
     const parsed = JSON.parse(localStorage.getItem(LS_PRICING) || 'null')
     if (!parsed || typeof parsed !== 'object') return null
     const settings = mergeWithDefaults(parsed, { source: 'localStorage', warnOnFallback: false })
@@ -150,6 +155,38 @@ function readFreshPricingCache() {
   } catch {
     return null
   }
+}
+
+function readFreshPricingCache() {
+  return readPricingCache({ allowStale: false })
+}
+
+function readStalePricingCache() {
+  return readPricingCache({ allowStale: true })
+}
+
+const PRICING_FETCH_TIMEOUT_MS = 10000
+
+/**
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @returns {Promise<T>}
+ */
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Pricing settings request timed out.')), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
 }
 
 /**
@@ -190,37 +227,49 @@ export async function fetchPricingSettings(opts = {}) {
 
   if (isSupabaseConfigured && supabase) {
     try {
-      const publicRow = await loadPublicPricingRowFromSupabase()
-      if (publicRow?.data) return finishLivePricingRow(publicRow, finish)
+      const live = await withTimeout(
+        (async () => {
+          const publicRow = await loadPublicPricingRowFromSupabase()
+          if (publicRow?.data) return finishLivePricingRow(publicRow, finish)
 
-      const { data: sessionData } = await supabase.auth.getSession()
-      if (sessionData?.session) {
-        const row = await loadPricingRowFromSupabase()
-        if (row?.data) return finishLivePricingRow(row, finish)
-      }
+          const { data: sessionData } = await supabase.auth.getSession()
+          if (sessionData?.session) {
+            const row = await loadPricingRowFromSupabase()
+            if (row?.data) return finishLivePricingRow(row, finish)
+          }
 
-      const { data, error } = await supabase
-        .from(TABLE)
-        .select('data, updated_at')
-        .eq('id', 1)
-        .maybeSingle()
-      if (!error && data?.data && typeof data.data === 'object') {
-        return finishLivePricingRow(
-          {
-            data: /** @type {Record<string, unknown>} */ (data.data),
-            updated_at: data.updated_at ?? null,
-          },
-          finish,
-        )
-      }
-      if (error) throw error
+          const { data, error } = await supabase
+            .from(TABLE)
+            .select('data, updated_at')
+            .eq('id', 1)
+            .maybeSingle()
+          if (!error && data?.data && typeof data.data === 'object') {
+            return finishLivePricingRow(
+              {
+                data: /** @type {Record<string, unknown>} */ (data.data),
+                updated_at: data.updated_at ?? null,
+              },
+              finish,
+            )
+          }
+          if (error) throw error
+          return null
+        })(),
+        PRICING_FETCH_TIMEOUT_MS,
+      )
+      if (live) return live
     } catch (e) {
       const detail = e?.message || String(e)
       if (import.meta.env.DEV) {
         console.warn('[fetchPricingSettings] Could not read admin pricing.', detail)
       }
+      const stale = readStalePricingCache()
+      if (stale?.settings) return finish(stale.settings, stale.missingKeys || [])
     }
   }
+
+  const stale = readStalePricingCache()
+  if (stale?.settings) return finish(stale.settings, stale.missingKeys || [])
 
   throw new Error('Could not load pricing settings from admin.')
 }

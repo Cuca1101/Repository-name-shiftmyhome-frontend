@@ -437,24 +437,28 @@ export function QuoteWizardProvider({
   useEffect(() => {
     let cancelled = false
 
-    async function loadSettings() {
+    /**
+     * @param {{ initial?: boolean }} [opts]
+     * Background pricing refreshes must NOT flip loadingSettings — that blanked the
+     * whole wizard (white screen) whenever realtime/localStorage fired mid-quote.
+     */
+    async function loadSettings({ initial = false } = {}) {
       try {
         const s = await fetchPricingSettings()
         if (!cancelled) setSettings(s)
       } catch {
-        if (!cancelled) {
+        if (!cancelled && initial) {
           setFeedback({ type: 'error', text: 'Could not load pricing. Refresh and try again.' })
           scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.feedback })
         }
       } finally {
-        if (!cancelled) setLoadingSettings(false)
+        if (!cancelled && initial) setLoadingSettings(false)
       }
     }
 
-    void loadSettings()
+    void loadSettings({ initial: true })
     const unsubscribe = onPricingSettingsUpdated(() => {
-      setLoadingSettings(true)
-      void loadSettings()
+      void loadSettings({ initial: false })
     })
     return () => {
       cancelled = true
