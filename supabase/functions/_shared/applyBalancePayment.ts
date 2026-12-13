@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { sendResendEmail } from './resendClient.ts'
+import { emailLogoLinkHtml } from './emailLogo.ts'
 import { sendCashPaidInvoice } from './cashPaidInvoice.ts'
 
 function round2(n: number) {
@@ -88,7 +89,7 @@ async function sendBalanceReceipt(
   const text = settled
     ? `Hi ${name}, we received ${gbp(received)} for ${ref}. The booking is now paid in full.`
     : `Hi ${name}, we received ${gbp(received)} for ${ref}. Remaining balance: ${gbp(remaining)}.`
-  const html = `<p>Hi ${name},</p><p>We received <strong>${gbp(received)}</strong> for booking <strong>${ref}</strong>.</p><p>${
+  const html = `<p>${emailLogoLinkHtml()}</p><p>Hi ${name},</p><p>We received <strong>${gbp(received)}</strong> for booking <strong>${ref}</strong>.</p><p>${
     settled ? 'This booking is now paid in full.' : `Remaining balance: <strong>${gbp(remaining)}</strong>.`
   }</p><p>ShiftMyHome</p>`
   await sendResendEmail({

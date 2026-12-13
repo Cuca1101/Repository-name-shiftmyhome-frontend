@@ -8,7 +8,32 @@ import {
   parsePasswordRecoveryUrl,
   validateNewPassword,
 } from '../lib/passwordRecoveryUrl'
-import { supabase } from '../lib/supabase'
+import { createPasswordResetEmailClient, supabase } from '../lib/supabaseClient'
+
+async function openRecoveryFromLink(client, parsed) {
+  if (parsed.kind === 'otp') {
+    const { error } = await client.auth.verifyOtp({
+      token_hash: parsed.tokenHash,
+      type: 'recovery',
+    })
+    return error ? { ok: false } : { ok: true }
+  }
+  if (parsed.kind === 'session') {
+    const { error } = await client.auth.setSession({
+      access_token: parsed.accessToken,
+      refresh_token: parsed.refreshToken,
+    })
+    return error ? { ok: false } : { ok: true }
+  }
+  const before = await client.auth.getSession()
+  const beforeId = before.data.session?.user?.id || ''
+  const { error } = await client.auth.exchangeCodeForSession(parsed.code)
+  if (!error) return { ok: true }
+  const after = await client.auth.getSession()
+  const afterId = after.data.session?.user?.id || ''
+  if (afterId && afterId !== beforeId) return { ok: true }
+  return { ok: false }
+}
 
 export default function DriverResetPasswordPage() {
   const [email, setEmail] = useState('')
@@ -28,27 +53,27 @@ export default function DriverResetPasswordPage() {
     tag.setAttribute('content', 'noindex')
     if (created) document.head.appendChild(tag)
 
+    if (!supabase) return undefined
     const parsed = parsePasswordRecoveryUrl(window.location.href)
-    if (!parsed || !supabase) {
-      if (parsed && !supabase) {
-        setError('Password reset is unavailable because the site is not connected.')
-      }
-      return undefined
-    }
+    if (!parsed) return undefined
 
     let cancelled = false
     setPhase('opening')
     setLoading(true)
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (cancelled) return
+      if (event === 'PASSWORD_RECOVERY') {
+        window.history.replaceState({}, document.title, PASSWORD_RESET_PATH)
+        setLoading(false)
+        setError('')
+        setPhase('choose')
+      }
+    })
     void (async () => {
-      const result = parsed.kind === 'code'
-        ? await supabase.auth.exchangeCodeForSession(parsed.code)
-        : await supabase.auth.setSession({
-          access_token: parsed.accessToken,
-          refresh_token: parsed.refreshToken,
-        })
+      const opened = await openRecoveryFromLink(supabase, parsed)
       if (cancelled) return
       setLoading(false)
-      if (result.error) {
+      if (!opened.ok) {
         setPhase('request')
         setError('This reset link is invalid or has expired. Request a new one.')
         return
@@ -59,6 +84,7 @@ export default function DriverResetPasswordPage() {
 
     return () => {
       cancelled = true
+      authListener.subscription.unsubscribe()
     }
   }, [])
 
@@ -77,7 +103,12 @@ export default function DriverResetPasswordPage() {
     }
     setLoading(true)
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(trimmed, {
+      const mailer = createPasswordResetEmailClient()
+      if (!mailer) {
+        setError('Password reset is unavailable because the site is not connected.')
+        return
+      }
+      const { error: resetError } = await mailer.auth.resetPasswordForEmail(trimmed, {
         redirectTo: PASSWORD_RESET_REDIRECT,
       })
       if (resetError) {
@@ -104,6 +135,12 @@ export default function DriverResetPasswordPage() {
     }
     setLoading(true)
     try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (!sessionData.session) {
+        setPhase('request')
+        setError('This reset link is invalid or has expired. Request a new one.')
+        return
+      }
       const { error: updateError } = await supabase.auth.updateUser({ password })
       if (updateError) {
         setError(formatPasswordResetError(updateError))

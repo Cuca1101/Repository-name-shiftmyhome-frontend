@@ -1203,6 +1203,23 @@ export function QuoteWizardProvider({
         return
       }
 
+      const isReservation = paymentType === 'reservation'
+      const reservationGbp = resolveDepositAmountGbp(settings)
+      const agreedOfferTotal = payableOfferAmount(matchedOffer)
+      const payableTotal = agreedOfferTotal ?? breakdown?.estimatedTotal
+      if (
+        isReservation &&
+        (payableTotal == null ||
+          !Number.isFinite(payableTotal) ||
+          payableTotal <= reservationGbp + 0.009)
+      ) {
+        setPayError(
+          `A ${formatReservationFeeGbp(reservationGbp)} reservation is only available when the total is more than ${formatReservationFeeGbp(reservationGbp)}. Please pay in full.`,
+        )
+        scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.payment })
+        return
+      }
+
       setPayLoading(true)
       setPayError('')
       setCardPayment(null)
@@ -1212,9 +1229,6 @@ export function QuoteWizardProvider({
         const bookingEmail = accountEmail || String(wizard.email || '').trim().toLowerCase()
         quote_lead.email = bookingEmail
         quote_lead.estimated_total = breakdown.estimatedTotal
-        const isReservation = paymentType === 'reservation'
-        const reservationGbp = resolveDepositAmountGbp(settings)
-        const agreedOfferTotal = payableOfferAmount(matchedOffer)
         const offerToken = agreedOfferTotal ? matchedOffer.token : ''
         const chargeGbp = offerToken
           ? isReservation

@@ -62,8 +62,8 @@ class QuoteWizardErrorBoundary extends Component {
     return { hasError: true }
   }
 
-  componentDidCatch(error) {
-    console.error('[QuoteWizard] boundary', error)
+  componentDidCatch(error, info) {
+    console.error('[QuoteWizard] boundary', error, info?.componentStack)
   }
 
   clearDraftsAndReload = () => {

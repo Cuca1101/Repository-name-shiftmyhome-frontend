@@ -99,7 +99,12 @@ export default function QuotePaymentSection({
     typeof cardPayment?.clientSecret === 'string' ? cardPayment.clientSecret : ''
   const cardFormOpen = clientSecret.length > 0
   const estimatedTotal = agreedTotal ?? breakdown?.estimatedTotal
-  const depositAllowed = agreedTotal == null || agreedTotal > reservationGbp + 0.009
+  // Hide £50 reserve when the payable total is unknown or not strictly above the reservation fee
+  // (e.g. £39 quote must only offer full payment — same rule as phone quotes).
+  const depositAllowed =
+    estimatedTotal != null &&
+    Number.isFinite(estimatedTotal) &&
+    estimatedTotal > reservationGbp + 0.009
   const totalFormatted =
     estimatedTotal != null && Number.isFinite(estimatedTotal)
       ? `£${estimatedTotal.toFixed(2)}`

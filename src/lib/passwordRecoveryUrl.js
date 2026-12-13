@@ -6,7 +6,7 @@ const MIN_PASSWORD_LENGTH = 8
 
 /**
  * @param {string} url
- * @returns {{ kind: 'session', accessToken: string, refreshToken: string } | { kind: 'code', code: string } | null}
+ * @returns {{ kind: 'session', accessToken: string, refreshToken: string } | { kind: 'code', code: string } | { kind: 'otp', tokenHash: string } | null}
  */
 export function parsePasswordRecoveryUrl(url) {
   const trimmed = String(url || '').trim()
@@ -27,6 +27,8 @@ export function parsePasswordRecoveryUrl(url) {
   if (accessToken && refreshToken) {
     return { kind: 'session', accessToken, refreshToken }
   }
+  const tokenHash = fromQuery.get('token_hash') || fromHash.get('token_hash') || ''
+  if (tokenHash) return { kind: 'otp', tokenHash }
   const code = fromQuery.get('code') || fromHash.get('code') || ''
   if (code) return { kind: 'code', code }
   return null

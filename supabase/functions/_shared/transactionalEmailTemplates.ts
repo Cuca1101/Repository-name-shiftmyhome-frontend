@@ -1,3 +1,5 @@
+import { emailLogoLinkHtml } from './emailLogo.ts'
+
 type EmailTemplateKind =
   | 'payment_received'
   | 'booking_confirmed'

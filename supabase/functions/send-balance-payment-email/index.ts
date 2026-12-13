@@ -5,6 +5,7 @@ import { assertAdminCaller } from '../_shared/verifyAdminCaller.ts'
 import { guardStripeSecretKey, respondStripeConfigFailure } from '../_shared/stripeSecretGuard.ts'
 import { STRIPE_LOCALE } from '../_shared/stripeMode.ts'
 import { sendResendEmail } from '../_shared/resendClient.ts'
+import { emailLogoLinkHtml } from '../_shared/emailLogo.ts'
 import { saveCustomerEmailArchive } from '../_shared/customerEmailArchive.ts'
 import { balanceChargeForQuote } from '../_shared/applyBalancePayment.ts'
 
@@ -144,6 +145,7 @@ Deno.serve(async (req) => {
   const subject = `[ShiftMyHome] Please pay the remaining balance — ${ref || 'your booking'}`
   const greeting = name ? `Hi ${esc(name)},` : 'Hello,'
   const html = `<div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.5">
+<p>${emailLogoLinkHtml()}</p>
 <p>${greeting}</p>
 <p>Your booking <strong>${esc(ref || '')}</strong> ${charge.paid >= 0.3 ? `has <strong>${gbp(charge.paid)}</strong> paid. The remaining balance is` : 'has a remaining balance of'} <strong>${gbp(charge.remaining)}</strong>.</p>
 <p><a href="${esc(checkoutUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px">Pay remaining balance</a></p>

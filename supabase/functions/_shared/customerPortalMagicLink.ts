@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { siteBaseUrl } from './jobCustomerNotify.ts'
 import { safePortalNext } from './portalAuthPolicy.ts'
 import { sendResendEmail } from './resendClient.ts'
+import { emailLogoLinkHtml } from './emailLogo.ts'
 
 function esc(value: unknown) {
   return String(value ?? '')
@@ -42,8 +43,6 @@ export async function buildPortalMagicUrl(
 const CUSTOMER_RESET_ORIGIN = 'https://www.shiftmyhome.co.uk'
 const CUSTOMER_RESET_PATH = '/portal/reset-password'
 const CUSTOMER_RESET_SUBJECT = 'Reset your ShiftMyHome password'
-const CUSTOMER_LOGO_URL = `${CUSTOMER_RESET_ORIGIN}/logo.png`
-
 export async function buildPortalRecoveryUrl(
   supabase: SupabaseClient,
   email: string,
@@ -119,7 +118,7 @@ export function portalSignInEmail(params: { url: string; quoteRef?: string; firs
   const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;"><tr><td align="center">
   <table width="560" style="max-width:560px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;"><tr><td style="padding:28px 24px;">
-    <p style="margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">ShiftMy<span style="color:#2563eb;">Home</span></p>
+    <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
     <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">${esc(subject)}</h1>
     <p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:#334155;">Hi ${esc(name)},</p>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#334155;">${esc(intro)}</p>
@@ -138,7 +137,7 @@ export function portalRecoveryEmail(params: { url: string }) {
   const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;"><tr><td align="center">
   <table width="560" style="max-width:560px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;"><tr><td style="padding:28px 24px;">
-    <p style="margin:0 0 18px;"><img src="${esc(CUSTOMER_LOGO_URL)}" width="220" alt="ShiftMyHome" style="display:block;width:220px;max-width:100%;height:auto;border:0;" /></p>
+    <p style="margin:0 0 18px;">${emailLogoLinkHtml()}</p>
     <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">Choose a new password</h1>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#334155;">This link expires automatically. You can still sign in with an email link afterwards. A password is optional.</p>
     <p style="margin:0 0 20px;"><a href="${esc(params.url)}" style="display:inline-block;background:#0284c7;color:#fff;text-decoration:none;font-weight:700;padding:14px 18px;border-radius:10px;">Choose a new password</a></p>
@@ -172,7 +171,7 @@ export function portalEmailChangeEmail(params: { url: string }) {
   const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;"><tr><td align="center">
   <table width="560" style="max-width:560px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;"><tr><td style="padding:28px 24px;">
-    <p style="margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:-0.02em;color:#0f172a;">ShiftMy<span style="color:#2563eb;">Home</span></p>
+    <p style="margin:0 0 16px;">${emailLogoLinkHtml()}</p>
     <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">Confirm this email address</h1>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:#334155;">Your current sign-in email stays in place until you open this link. Your bookings, payments and feedback stay on the same account.</p>
     <p style="margin:0 0 20px;"><a href="${esc(params.url)}" style="display:inline-block;background:#0284c7;color:#fff;text-decoration:none;font-weight:700;padding:14px 18px;border-radius:10px;">Confirm email address</a></p>

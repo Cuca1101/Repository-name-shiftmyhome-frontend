@@ -3,6 +3,7 @@ import {
   phoneQuoteFinalTotal,
   phoneQuotePaymentOptions,
 } from './phoneQuotePaymentRules.ts'
+import { emailLogoLinkHtml } from './emailLogo.ts'
 
 type QuoteRow = Record<string, unknown> & { id: string; quote_ref: string }
 
@@ -101,11 +102,6 @@ export function buildPhoneQuoteEmail(
       : ''
   const link = params.link
   const site = params.site
-  const configuredLogo = String(params.logoUrl || '').trim()
-  const siteBase = String(site || '').trim().replace(/\/$/, '') || 'https://www.shiftmyhome.co.uk'
-  const logoUrl = /^https:\/\/.+/i.test(configuredLogo) && !/localhost|127\.0\.0\.1/i.test(configuredLogo)
-    ? configuredLogo
-    : `${siteBase}/logo.png`
   const supportEmail = String(params.supportEmail || '').trim() || 'bookings@shiftmyhome.co.uk'
   const items = inventoryRows(q)
   const moveDate = formatMoveDate(q.move_date)
@@ -157,7 +153,7 @@ export function buildPhoneQuoteEmail(
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eff6ff;"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:18px;border:1px solid #dbeafe;">
 <tr><td style="padding:20px 24px;">
-  <a href="${esc(site)}" style="text-decoration:none;"><img src="${esc(logoUrl)}" width="170" alt="ShiftMyHome" style="display:block;width:170px;max-width:100%;height:auto;border:0;" /></a>
+  ${emailLogoLinkHtml()}
 </td></tr>
 <tr><td style="padding:0 24px;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#1d4ed8;border-radius:14px;"><tr><td style="padding:22px;">

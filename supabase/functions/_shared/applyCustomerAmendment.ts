@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { sendResendEmail } from './resendClient.ts'
+import { emailLogoLinkHtml } from './emailLogo.ts'
 import { customerFirstName } from './jobCustomerNotify.ts'
 import { buildPortalMagicUrl } from './customerPortalMagicLink.ts'
 import {
@@ -72,7 +73,7 @@ async function emailReviewHold(supabase: SupabaseClient, quote: QuoteRow, amendm
   const url = link.ok ? link.url : ''
   const ref = String(quote.quote_ref || 'your booking')
   const subject = `[ShiftMyHome] We are checking a change to ${ref}`
-  const html = `<p>Hi ${customerFirstName(quote.full_name)},</p>
+  const html = `<p>${emailLogoLinkHtml()}</p><p>Hi ${customerFirstName(quote.full_name)},</p>
     <p>Your confirmed booking ${ref} has not been changed. The team needs to check the date or driver before the update can go ahead.</p>
     ${url ? `<p><a href="${url}">View my booking</a></p>` : ''}`
   await sendResendEmail({
@@ -163,7 +164,7 @@ export async function applyAdminCustomerAmendment(supabase: SupabaseClient, amen
       await sendResendEmail({
         to: String(quote.email),
         subject: `[ShiftMyHome] Confirm the change to ${quote.quote_ref || 'your booking'}`,
-        html: `<p>Hi ${customerFirstName(quote.full_name)},</p><p>We can make the change you asked for. Please pay the price difference to confirm it. Your current booking stays as it is until then.</p>${url ? `<p><a href="${url}">View my booking</a></p>` : ''}`,
+        html: `<p>${emailLogoLinkHtml()}</p><p>Hi ${customerFirstName(quote.full_name)},</p><p>We can make the change you asked for. Please pay the price difference to confirm it. Your current booking stays as it is until then.</p>${url ? `<p><a href="${url}">View my booking</a></p>` : ''}`,
         text: `Pay the difference to confirm your booking change. ${url}`,
         logTag: 'customer-amendment-approved',
       })

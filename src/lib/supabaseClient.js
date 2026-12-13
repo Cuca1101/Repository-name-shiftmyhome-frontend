@@ -86,5 +86,27 @@ const authOptions = {
 // Same as createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY) with trimmed values (no stray quotes).
 const supabase = isSupabaseConfigured ? createClient(supabaseUrl, anonKey, { auth: authOptions }) : null
 
+/**
+ * Sends the reset email without a device-bound code.
+ * The link can then be opened on a phone and still save the new password.
+ */
+export function createPasswordResetEmailClient() {
+  if (!isSupabaseConfigured) return null
+  const memory = new Map()
+  return createClient(supabaseUrl, anonKey, {
+    auth: {
+      flowType: 'implicit',
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storage: {
+        getItem: (key) => memory.get(key) ?? null,
+        setItem: (key, value) => { memory.set(key, value) },
+        removeItem: (key) => { memory.delete(key) },
+      },
+    },
+  })
+}
+
 export { supabase }
 export default supabase

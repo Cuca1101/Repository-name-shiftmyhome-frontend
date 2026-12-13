@@ -2,6 +2,8 @@
  * Premium email template for extra charge payment requests sent to customers.
  */
 
+import { emailLogoLinkHtml } from './emailLogo.ts'
+
 function escHtml(v: unknown) {
   return String(v ?? '')
     .replaceAll('&', '&amp;')
@@ -305,7 +307,7 @@ export function renderExtraChargePaidEmailTemplate(params: {
     <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background:#eff6ff;">
       <tr>
         <td align="center" style="padding:24px 12px;">
-          <table role="presentation" width="600" border="0" cellspacing="0" cellpadding="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:18px;border:1px solid #dbeafe;">
+              <td style="padding:20px 24px;">${emailLogoLinkHtml()}</td>
             <tr>
               <td style="padding:20px 24px;font-size:28px;font-weight:800;color:#0f172a;">ShiftMy<span style="color:#2563eb;">Home</span></td>
             </tr>

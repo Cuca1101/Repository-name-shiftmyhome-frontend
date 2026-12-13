@@ -2,6 +2,8 @@
  * Admin notification email templates (booking confirmed + abandoned quote).
  */
 
+import { emailLogoLinkHtml } from './emailLogo.ts'
+
 function escHtml(v: unknown) {
   return String(v ?? '')
     .replaceAll('&', '&amp;')
@@ -55,6 +57,9 @@ function adminLeadEmailHtml(params: {
     <tr>
       <td align="center">
         <table role="presentation" width="100%" style="max-width:560px;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 24px 8px 24px;background:#ffffff;">${emailLogoLinkHtml()}</td>
+          </tr>
           <tr>
             <td style="padding:22px 24px 8px 24px;background:#0f172a;color:#ffffff;">
               <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;opacity:0.8;">ShiftMyHome Admin</div>

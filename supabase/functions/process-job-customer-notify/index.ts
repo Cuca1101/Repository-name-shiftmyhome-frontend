@@ -319,12 +319,20 @@ async function loadQuoteBundle(
   return { quote, driver, token }
 }
 
+function cardFollowUpSendAfter(statusRaw: unknown) {
+  const raw = String(statusRaw || '')
+  if (!raw.startsWith('after_card:')) return null
+  const at = Date.parse(raw.slice('after_card:'.length))
+  return Number.isFinite(at) ? at : null
+}
+
 async function sendEventEmail(
   // deno-lint-ignore no-explicit-any
   supabase: any,
   quoteId: string,
   eventKey: JobNotifyEventKey,
   force = false,
+  options: { skipCardInvoice?: boolean } = {},
 ) {
   if (String(eventKey) === 'card_paid_invoice') {
     return await sendCashPaidInvoice(supabase, quoteId, { onCardSettled: true })
@@ -565,7 +573,9 @@ async function sendEventEmail(
         ].join('\n')
 
   const invoice =
-    eventKey === 'booking_confirmed' ? await cardPaidInvoiceAttachment(supabase, quoteId) : null
+    eventKey === 'booking_confirmed' && !options.skipCardInvoice
+      ? await cardPaidInvoiceAttachment(supabase, quoteId)
+      : null
   const result = await sendResendEmail({
     to: email,
     subject,
@@ -653,7 +663,11 @@ Deno.serve(async (req) => {
     for (const row of rows || []) {
       const eventKey = String(row.event_key || '') as JobNotifyEventKey
       const quoteId = String(row.quote_id || '')
-      const sent = await sendEventEmail(supabase, quoteId, eventKey, false)
+      const followUpAt = cardFollowUpSendAfter(row.status_raw)
+      if (followUpAt != null && followUpAt > Date.now()) continue
+      const sent = await sendEventEmail(supabase, quoteId, eventKey, false, {
+        skipCardInvoice: followUpAt != null,
+      })
       const finished = queueProcessingIsTerminal(sent)
       await supabase
         .from('job_customer_notify_queue')

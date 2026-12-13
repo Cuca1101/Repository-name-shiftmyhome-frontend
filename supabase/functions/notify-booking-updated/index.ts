@@ -8,6 +8,7 @@ import {
 import { saveCustomerEmailArchive } from '../_shared/customerEmailArchive.ts'
 import { customerFirstName } from '../_shared/jobCustomerNotify.ts'
 import { buildPortalMagicUrl } from '../_shared/customerPortalMagicLink.ts'
+import { emailLogoLinkHtml } from '../_shared/emailLogo.ts'
 
 /**
  * Notify customer after admin Edit Booking save.
@@ -37,11 +38,6 @@ const CUSTOMER_BRAND_NAME = 'ShiftMyHome'
  * resolve, and www…/logo.png is a JPEG served as image/png with nosniff, so Gmail
  * shows a broken image. This public object URL has no auth token and does not expire.
  */
-const EMAIL_LOGO_URL =
-  'https://msjhkfdqogymkartariq.supabase.co/storage/v1/object/public/website/brand/shiftmyhome-email-logo.png'
-const EMAIL_LOGO_WIDTH = 240
-const EMAIL_LOGO_HEIGHT = 62
-
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -133,7 +129,7 @@ function buildBookingUpdatedEmail(params: {
       <table role="presentation" width="560" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
         <tr>
           <td style="padding:22px 24px 12px 24px;background:linear-gradient(180deg,#f0f9ff 0%,#ffffff 100%);border-bottom:1px solid #e2e8f0;">
-            <img src="${esc(EMAIL_LOGO_URL)}" alt="${CUSTOMER_BRAND_NAME}" width="${EMAIL_LOGO_WIDTH}" height="${EMAIL_LOGO_HEIGHT}" border="0" style="display:block;width:100%;max-width:${EMAIL_LOGO_WIDTH}px;height:auto;border:0;outline:none;text-decoration:none;margin:0 0 14px 0;" />
+            <p style="margin:0 0 14px;">${emailLogoLinkHtml()}</p>
             <h1 style="margin:0;font-size:20px;line-height:1.3;color:#0f172a;">Your booking has been updated</h1>
           </td>
         </tr>
