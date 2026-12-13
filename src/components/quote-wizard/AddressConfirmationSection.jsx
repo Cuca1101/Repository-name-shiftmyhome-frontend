@@ -14,6 +14,7 @@ import {
   createAddressSessionToken,
   emptyAddressPlacePatch,
   GOOGLE_ADDRESS_MIN_QUERY,
+  hasGoogleMapsKey,
   placeFromPrediction,
   withPlaceCoordinates,
 } from '../../lib/googlePlaces'
