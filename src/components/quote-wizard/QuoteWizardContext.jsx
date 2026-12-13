@@ -214,8 +214,8 @@ export function QuoteWizardProvider({
   const addressBaselineRef = useRef(
     isResumedRef.current
       ? {
-          pickup: bootstrap.wizard.pickupAddress.trim(),
-          delivery: bootstrap.wizard.deliveryAddress.trim(),
+          pickup: String(bootstrap.wizard.pickupAddress || '').trim(),
+          delivery: String(bootstrap.wizard.deliveryAddress || '').trim(),
         }
       : null,
   )
@@ -379,8 +379,8 @@ export function QuoteWizardProvider({
 
   useEffect(() => {
     if (isResumedRef.current) return
-    const pickup = wizard.pickupAddress.trim()
-    const delivery = wizard.deliveryAddress.trim()
+    const pickup = String(wizard.pickupAddress || '').trim()
+    const delivery = String(wizard.deliveryAddress || '').trim()
     if (!addressBaselineRef.current) {
       if (pickup.length > 2 || delivery.length > 2) {
         addressBaselineRef.current = { pickup, delivery }
@@ -554,52 +554,58 @@ export function QuoteWizardProvider({
 
   const breakdown = useMemo(() => {
     if (step < 2 || !settings) return null
-    const live = calculateQuote(
-      settings,
-      buildQuoteEngineInput({ serviceType, wizard, lineItems, heavyItemCount }),
-    )
-    const withPackage = (source, baseTotal) => {
-      const applied = applyServicePackageToQuote({
-        baseTotal,
-        packageId: wizard.packageTier || 'standard',
+    try {
+      const live = calculateQuote(
         settings,
-        declaredVolumeM3: totalM3,
-        vehicleCapacityM3: JOURNEY_VAN_CAPACITY_M3,
-      })
-      return {
-        ...source,
-        quoteBaseTotal: applied.baseTotal,
-        servicePackageId: applied.packageId,
-        servicePackageName: applied.displayName,
-        servicePackageFee: applied.fee,
-        servicePackageUpgradeLabel: applied.upgradeLabel,
-        servicePackageSnapshot: applied.snapshot,
-        servicePackageBlockedReason: applied.blockedReason,
-        estimatedTotal: applied.finalTotal,
+        buildQuoteEngineInput({ serviceType, wizard, lineItems, heavyItemCount }),
+      )
+      const withPackage = (source, baseTotal) => {
+        const applied = applyServicePackageToQuote({
+          baseTotal,
+          packageId: wizard.packageTier || 'standard',
+          settings,
+          declaredVolumeM3: totalM3,
+          vehicleCapacityM3: JOURNEY_VAN_CAPACITY_M3,
+        })
+        return {
+          ...source,
+          quoteBaseTotal: applied.baseTotal,
+          servicePackageId: applied.packageId,
+          servicePackageName: applied.displayName,
+          servicePackageFee: applied.fee,
+          servicePackageUpgradeLabel: applied.upgradeLabel,
+          servicePackageSnapshot: applied.snapshot,
+          servicePackageBlockedReason: applied.blockedReason,
+          estimatedTotal: applied.finalTotal,
+        }
       }
+      if (lockedTotalRef.current == null) return withPackage(live, live.estimatedTotal)
+
+      const lockedAmount = Math.round(Number(lockedTotalRef.current) * 100) / 100
+
+      // Until rebase runs, always show the saved total (prevents £65→£85 flash).
+      if (!lockRebasedRef.current) {
+        const base =
+          Math.abs(Number(live.estimatedTotal) - lockedAmount) < 0.009 ? live.estimatedTotal : lockedAmount
+        return withPackage({ ...live, estimatedTotal: base }, base)
+      }
+
+      const locked = activeLockedQuoteTotal(lockedTotalRef.current, lockedFingerprintRef.current, {
+        serviceType,
+        wizard,
+      })
+      if (locked != null) {
+        return withPackage({ ...live, estimatedTotal: locked }, locked)
+      }
+
+      // Customer changed a price-affecting option — drop the lock permanently for this session.
+      lockedTotalRef.current = null
+      lockedFingerprintRef.current = null
+      return withPackage(live, live.estimatedTotal)
+    } catch (err) {
+      console.error('[QuoteWizard] pricing breakdown failed', err)
+      return null
     }
-    if (lockedTotalRef.current == null) return withPackage(live, live.estimatedTotal)
-
-    const lockedAmount = Math.round(Number(lockedTotalRef.current) * 100) / 100
-
-    // Until rebase runs, always show the saved total (prevents £65→£85 flash).
-    if (!lockRebasedRef.current) {
-      const base = Math.abs(Number(live.estimatedTotal) - lockedAmount) < 0.009 ? live.estimatedTotal : lockedAmount
-      return withPackage({ ...live, estimatedTotal: base }, base)
-    }
-
-    const locked = activeLockedQuoteTotal(lockedTotalRef.current, lockedFingerprintRef.current, {
-      serviceType,
-      wizard,
-    })
-    if (locked != null) {
-      return withPackage({ ...live, estimatedTotal: locked }, locked)
-    }
-
-    // Customer changed a price-affecting option — drop the lock permanently for this session.
-    lockedTotalRef.current = null
-    lockedFingerprintRef.current = null
-    return withPackage(live, live.estimatedTotal)
   }, [step, settings, serviceType, wizard, lineItems, heavyItemCount, totalM3])
 
   const [matchedOffer, setMatchedOffer] = useState(null)
@@ -650,22 +656,27 @@ export function QuoteWizardProvider({
 
   const priceWithoutPromo = useMemo(() => {
     if (step < 2 || !settings) return null
-    const locked = activeLockedQuoteTotal(lockedTotalRef.current, lockedFingerprintRef.current, {
-      serviceType,
-      wizard,
-    })
-    if (locked != null) return locked
-    const result = calculateQuote(
-      settings,
-      buildQuoteEngineInput({
+    try {
+      const locked = activeLockedQuoteTotal(lockedTotalRef.current, lockedFingerprintRef.current, {
         serviceType,
         wizard,
-        lineItems,
-        heavyItemCount,
-        promoCode: '',
-      }),
-    )
-    return result.estimatedTotal
+      })
+      if (locked != null) return locked
+      const result = calculateQuote(
+        settings,
+        buildQuoteEngineInput({
+          serviceType,
+          wizard,
+          lineItems,
+          heavyItemCount,
+          promoCode: '',
+        }),
+      )
+      return result.estimatedTotal
+    } catch (err) {
+      console.error('[QuoteWizard] price without promo failed', err)
+      return null
+    }
   }, [step, settings, serviceType, wizard, lineItems, heavyItemCount])
 
   const estimatedTotalForDraft =
@@ -702,8 +713,8 @@ export function QuoteWizardProvider({
     const hasProgress =
       isResumedRef.current ||
       step > 1 ||
-      wizard.pickupAddress.trim().length > 2 ||
-      wizard.deliveryAddress.trim().length > 2 ||
+      String(wizard.pickupAddress || '').trim().length > 2 ||
+      String(wizard.deliveryAddress || '').trim().length > 2 ||
       String(wizard.moveDate || '').trim().length > 0 ||
       (Array.isArray(wizard.inventoryLines) && wizard.inventoryLines.length > 0) ||
       String(wizard.fullName || '').trim().length > 1 ||
@@ -826,7 +837,8 @@ export function QuoteWizardProvider({
     (w = wizard) => {
       if (step === 1) {
         const textOk =
-          w.pickupAddress.trim().length > 2 && w.deliveryAddress.trim().length > 2
+          String(w.pickupAddress || '').trim().length > 2 &&
+          String(w.deliveryAddress || '').trim().length > 2
         const addressesOk =
           !HAS_MAPBOX_TOKEN ||
           (canConfirmPickupAddress(w, true) && canConfirmDeliveryAddress(w, true))
@@ -845,10 +857,16 @@ export function QuoteWizardProvider({
       }
       if (step === 2) {
         const crewOk = Number(w.crewSize) >= 1 && Number(w.crewSize) <= 4
-        return w.inventoryLines.length > 0 && crewOk && step3ContactDetailsValid(w)
+        return (
+          w.inventoryLines.length > 0 &&
+          crewOk &&
+          step3ContactDetailsValid(w, { flexibleContact: mode === 'admin' })
+        )
       }
       // Address confirmation on Review is optional. Customers can pay without it.
-      if (step === 3) return mode === "admin" ? reviewDetailsReady(w) : true
+      if (step === 3) {
+        return mode === 'admin' ? reviewDetailsReady(w, { flexibleContact: true }) : true
+      }
       return true
     },
     [step, wizard, mode],
@@ -950,8 +968,10 @@ export function QuoteWizardProvider({
         } else if (currentWizard.inventoryLines.length === 0) {
           setFeedback({ type: 'error', text: 'Add at least one item to your inventory.' })
           scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.inventory })
-        } else if (!step3ContactDetailsValid(currentWizard)) {
-          const { message, field } = step3ContactDetailsError(currentWizard)
+        } else if (!step3ContactDetailsValid(currentWizard, { flexibleContact: mode === 'admin' })) {
+          const { message, field } = step3ContactDetailsError(currentWizard, {
+            flexibleContact: mode === 'admin',
+          })
           setFeedback({ type: 'error', text: message })
           scrollToStep3ContactField(field)
         } else {
@@ -1025,11 +1045,14 @@ export function QuoteWizardProvider({
       setQuoteStepTransitionLoading(false)
     }
     let n = Math.min(QUOTE_WIZARD_MAX_STEP, Math.max(1, Number(targetStep) || 1))
-    if (n >= 3 && !step3ContactDetailsValid(wizard)) {
+    if (n >= 3 && !step3ContactDetailsValid(wizard, { flexibleContact: mode === 'admin' })) {
       n = 2
       setFeedback({
         type: 'error',
-        text: 'Please complete your contact details on step 2 before reviewing your quote.',
+        text:
+          mode === 'admin'
+            ? 'Add the customer name plus a phone or email on step 2 before reviewing.'
+            : 'Please complete your contact details on step 2 before reviewing your quote.',
       })
       scrollToStep3ContactField('fullName')
     } else {
@@ -1037,7 +1060,7 @@ export function QuoteWizardProvider({
     }
     pendingStepScrollRef.current = true
     setStep(n)
-  }, [wizard, quoteStepTransitionLoading, clearStepTransitionTimer])
+  }, [wizard, mode, quoteStepTransitionLoading, clearStepTransitionTimer])
 
   const buildQuotePayloadForSave = useCallback(() => {
     if (!breakdown) return null
@@ -1153,14 +1176,14 @@ export function QuoteWizardProvider({
         scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.moveDate })
         return
       }
-      if (wizard.phone.trim().length <= 5) {
+      if (String(wizard.phone || '').trim().length <= 5) {
         setPayError('Please add your phone number on step 2 before paying.')
         scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.payment })
         return
       }
       const accountEmail = await authenticatedCustomerEmail()
       const portalAccessToken = accountEmail ? await authenticatedCustomerAccessToken() : ''
-      const bookingEmailReady = accountEmail || wizard.email.trim().toLowerCase()
+      const bookingEmailReady = accountEmail || String(wizard.email || '').trim().toLowerCase()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bookingEmailReady)) {
         setPayError('Please add a valid email on step 2 before paying.')
         scheduleQuoteValidationScroll({ hint: QUOTE_ERROR_SCROLL_HINTS.payment })
@@ -1186,7 +1209,7 @@ export function QuoteWizardProvider({
       preloadStripeJs()
       try {
         const quote_lead = buildQuoteRowFromTemplateParams(payload.templateParams, payload.extras)
-        const bookingEmail = accountEmail || wizard.email.trim().toLowerCase()
+        const bookingEmail = accountEmail || String(wizard.email || '').trim().toLowerCase()
         quote_lead.email = bookingEmail
         quote_lead.estimated_total = breakdown.estimatedTotal
         const isReservation = paymentType === 'reservation'
@@ -1205,7 +1228,7 @@ export function QuoteWizardProvider({
           offer_token: offerToken || undefined,
           customer_email: bookingEmail,
           portal_access_token: portalAccessToken || undefined,
-          customer_name: wizard.fullName.trim(),
+          customer_name: String(wizard.fullName || '').trim(),
           service_type: serviceType,
           amount: chargeGbp,
           amount_gbp: chargeGbp,

@@ -66,19 +66,41 @@ class QuoteWizardErrorBoundary extends Component {
     console.error('[QuoteWizard] boundary', error)
   }
 
+  clearDraftsAndReload = () => {
+    try {
+      clearAdminPhoneBookingDraft()
+      window.localStorage.removeItem('shiftmyhome_quote_draft_v1')
+      window.sessionStorage.removeItem('shiftmyhome_quote_resume_v1')
+    } catch {
+      /* private mode */
+    }
+    window.location.reload()
+  }
+
   render() {
     if (this.state.hasError) {
       return (
         <div className="mx-auto max-w-lg rounded-2xl border border-red-200 bg-red-50 px-5 py-6 text-center shadow-sm">
           <p className="text-base font-semibold text-red-900">Something went wrong loading this quote.</p>
-          <p className="mt-2 text-sm text-red-800">Refresh the page to try again. Your saved draft is kept when possible.</p>
-          <button
-            type="button"
-            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-bold text-white hover:bg-brand-700"
-            onClick={() => window.location.reload()}
-          >
-            Refresh page
-          </button>
+          <p className="mt-2 text-sm text-red-800">
+            Refresh to retry with your draft, or start a new quote if it keeps failing.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 text-sm font-bold text-white hover:bg-brand-700"
+              onClick={() => window.location.reload()}
+            >
+              Refresh page
+            </button>
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-red-300 bg-white px-5 text-sm font-bold text-red-900 hover:bg-red-100"
+              onClick={this.clearDraftsAndReload}
+            >
+              Start new quote
+            </button>
+          </div>
         </div>
       )
     }
@@ -382,7 +404,10 @@ function QuoteWizardInner({
           <button
             type="button"
             onClick={next}
-            disabled={quoteStepTransitionLoading || (isAdmin && step === 3 && !reviewDetailsReady(wizard))}
+            disabled={
+              quoteStepTransitionLoading ||
+              (isAdmin && step === 3 && !reviewDetailsReady(wizard, { flexibleContact: true }))
+            }
             className="flex min-h-[52px] min-w-0 flex-1 items-center justify-center rounded-xl bg-blue-600 px-5 text-base font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 sm:px-6"
           >
             {quoteStepTransitionLoading && step === 2
@@ -536,7 +561,7 @@ function QuoteWizardInner({
           embedSummary={pageChrome}
           showOffer={!isAdmin}
           continueLabel={isAdmin ? 'Review & Edit Price' : 'Continue to payment'}
-          continueDisabled={isAdmin && !reviewDetailsReady(wizard)}
+          continueDisabled={isAdmin && !reviewDetailsReady(wizard, { flexibleContact: true })}
           hideContinue={!pageChrome && isMobileLayout}
         />
       )}
@@ -617,7 +642,7 @@ function QuoteWizardInner({
       priceWithoutPromo={priceWithoutPromo}
       onContinueToPayment={next}
       onBack={back}
-      continueDisabled={isAdmin && !reviewDetailsReady(wizard)}
+      continueDisabled={isAdmin && !reviewDetailsReady(wizard, { flexibleContact: true })}
       continueLabel={isAdmin ? 'Review & Edit Price' : 'Continue to payment'}
       showReference={false}
       showMap={false}
@@ -836,7 +861,10 @@ function QuoteWizardInner({
                   step={step}
                   onBack={back}
                   onNext={next}
-                  nextDisabled={quoteStepTransitionLoading || (isAdmin && step === 3 && !reviewDetailsReady(wizard))}
+                  nextDisabled={
+                    quoteStepTransitionLoading ||
+                    (isAdmin && step === 3 && !reviewDetailsReady(wizard, { flexibleContact: true }))
+                  }
                   nextLoading={quoteStepTransitionLoading && step === 2}
                 />
               </div>

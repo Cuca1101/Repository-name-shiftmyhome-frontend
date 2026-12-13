@@ -18,6 +18,8 @@ export function pathForServiceType(serviceType) {
 }
 
 /**
+ * Draft JSON can store null for string fields. Those must become '' or
+ * QuoteWizard crashes on .trim() while resuming (error boundary on home/quote).
  * @param {unknown} stored
  */
 export function hydrateWizardFromDraft(stored) {
@@ -26,12 +28,25 @@ export function hydrateWizardFromDraft(stored) {
   const src = /** @type {Record<string, unknown>} */ (stored)
   const out = { ...base }
   for (const key of Object.keys(base)) {
-    if (src[key] !== undefined) out[key] = src[key]
+    if (src[key] === undefined) continue
+    const fallback = base[key]
+    const next = src[key]
+    if (typeof fallback === 'string') {
+      out[key] = next == null ? '' : String(next)
+    } else {
+      out[key] = next
+    }
   }
   if (Array.isArray(src.inventoryLines)) {
     out.inventoryLines = src.inventoryLines
       .filter((line) => line && typeof line === 'object')
-      .map((line) => ({ ...line }))
+      .map((line) => {
+        const row = /** @type {Record<string, unknown>} */ (line)
+        return {
+          ...row,
+          name: row.name == null ? '' : String(row.name),
+        }
+      })
   }
   return normalizeArrivalInWizard(out)
 }

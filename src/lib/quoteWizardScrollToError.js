@@ -36,8 +36,8 @@ export function resolveStep1ScrollHint(wizard, feedbackText = '') {
     }
     return QUOTE_ERROR_SCROLL_HINTS.deliveryAddress
   }
-  if (wizard.pickupAddress.trim().length <= 2) return QUOTE_ERROR_SCROLL_HINTS.pickupAddress
-  if (wizard.deliveryAddress.trim().length <= 2) return QUOTE_ERROR_SCROLL_HINTS.deliveryAddress
+  if (String(wizard.pickupAddress || '').trim().length <= 2) return QUOTE_ERROR_SCROLL_HINTS.pickupAddress
+  if (String(wizard.deliveryAddress || '').trim().length <= 2) return QUOTE_ERROR_SCROLL_HINTS.deliveryAddress
   if (
     HAS_MAPBOX_TOKEN &&
     (!canConfirmPickupAddress(wizard, true) || !canConfirmDeliveryAddress(wizard, true))

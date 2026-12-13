@@ -40,28 +40,44 @@ export function resolveDeliveryContact(wizard) {
 /**
  * @param {string} name
  * @param {string} phone
+ * @param {{ allowEmail?: boolean, email?: unknown }} [opts]
  */
-export function contactDetailsComplete(name, phone) {
-  return String(name || '').trim().length > 1 && String(phone || '').replace(/\s/g, '').length > 5
+export function contactDetailsComplete(name, phone, opts = {}) {
+  const nameOk = String(name || '').trim().length > 1
+  if (!nameOk) return false
+  if (String(phone || '').replace(/\s/g, '').length > 5) return true
+  if (!opts.allowEmail) return false
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(opts.email || '').trim())
 }
 
 /**
  * @param {Record<string, unknown>} wizard
+ * @param {{ flexibleContact?: boolean }} [opts]
  */
-export function pickupDeliveryContactsValid(wizard) {
+export function pickupDeliveryContactsValid(wizard, opts = {}) {
+  const flexible = Boolean(opts.flexibleContact)
+  const customerEmail = wizard?.email
   const pickup = resolvePickupContact(wizard)
-  if (!contactDetailsComplete(pickup.name, pickup.phone)) return false
+  const pickupEmailFallback =
+    flexible && wizard?.pickupContactSameAsCustomer !== false ? customerEmail : ''
+  if (!contactDetailsComplete(pickup.name, pickup.phone, { allowEmail: flexible, email: pickupEmailFallback })) {
+    return false
+  }
   if (isDropoffSameAsPickup(wizard)) return true
   const delivery = resolveDeliveryContact(wizard)
-  return contactDetailsComplete(delivery.name, delivery.phone)
+  return contactDetailsComplete(delivery.name, delivery.phone, { allowEmail: false })
 }
 
 /**
  * Step 3 can continue to payment when the people at pickup and drop-off can be contacted.
  * Confirming the addresses on Review is optional and does not block payment.
+ * Admin phone booking may continue with name + email when there is no phone yet.
+ *
+ * @param {Record<string, unknown>} wizard
+ * @param {{ flexibleContact?: boolean }} [opts]
  */
-export function reviewDetailsReady(wizard) {
-  return pickupDeliveryContactsValid(wizard)
+export function reviewDetailsReady(wizard, opts = {}) {
+  return pickupDeliveryContactsValid(wizard, opts)
 }
 
 /**
