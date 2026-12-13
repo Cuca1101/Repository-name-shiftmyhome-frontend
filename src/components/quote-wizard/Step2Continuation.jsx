@@ -140,7 +140,6 @@ export default function Step2Continuation({ columnsLayout = false, hideExtras = 
   const [routeOpen, setRouteOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(true)
   const [notesOpen, setNotesOpen] = useState(false)
-  const itemsRef = useRef(null)
   const unitsBeforeRef = useRef(null)
   const lines = (Array.isArray(wizard?.inventoryLines) ? wizard.inventoryLines : []).filter(
     (line) => Math.max(0, Number(line?.quantity) || 0) > 0,
@@ -153,12 +152,12 @@ export default function Step2Continuation({ columnsLayout = false, hideExtras = 
     const previous = unitsBeforeRef.current
     unitsBeforeRef.current = units
     if (previous == null || units <= previous) return
+    // Side-by-side layouts can expand the summary list in place. On a single
+    // mobile column the Selected items card is below the catalog — opening or
+    // scrolling it jumps the screen away from the item just tapped.
+    if (!columnsLayout) return
     setItemsOpen(true)
-    const frame = window.requestAnimationFrame(() => {
-      itemsRef.current?.scrollIntoView({ block: 'nearest' })
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [units])
+  }, [units, columnsLayout])
 
   function bumpLine(lineId, delta) {
     setWizard((current) => ({
@@ -170,7 +169,7 @@ export default function Step2Continuation({ columnsLayout = false, hideExtras = 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {columnsLayout ? <Step2RouteMap /> : null}
-      <section ref={itemsRef} className={card}>
+      <section className={card}>
         <div className="flex items-start justify-between gap-3">
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <Box className="h-5 w-5 text-blue-600" aria-hidden />
