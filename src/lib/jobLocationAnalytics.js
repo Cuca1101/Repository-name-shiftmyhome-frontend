@@ -130,12 +130,34 @@ export function detectLocationStops(points, opts = {}) {
 }
 
 /**
- * @param {Array<{ lng: number, lat: number }>} points
+ * Every breadcrumb with valid coordinates, oldest → newest.
+ * Does not drop to first/last — the full sequence is the vehicle track.
+ * @param {Array<{ lng: number, lat: number, recorded_at?: string }>} points
+ */
+export function orderGpsPointsByTime(points) {
+  return [...(points || [])]
+    .filter((p) => Number.isFinite(Number(p?.lng)) && Number.isFinite(Number(p?.lat)))
+    .sort((a, b) => {
+      const ta = new Date(a.recorded_at || 0).getTime()
+      const tb = new Date(b.recorded_at || 0).getTime()
+      const na = Number.isFinite(ta) ? ta : 0
+      const nb = Number.isFinite(tb) ? tb : 0
+      return na - nb
+    })
+    .map((p) => ({
+      ...p,
+      lng: Number(p.lng),
+      lat: Number(p.lat),
+    }))
+}
+
+/**
+ * Recorded GPS track as one LineString through every ordered point (not endpoints only).
+ * @param {Array<{ lng: number, lat: number, recorded_at?: string }>} points
  */
 export function buildGpsTrailGeoJson(points) {
-  const coords = (points || [])
-    .filter((p) => Number.isFinite(p.lng) && Number.isFinite(p.lat))
-    .map((p) => [p.lng, p.lat])
+  const ordered = orderGpsPointsByTime(points)
+  const coords = ordered.map((p) => [p.lng, p.lat])
   if (coords.length < 2) {
     return { type: 'FeatureCollection', features: [] }
   }
@@ -144,7 +166,7 @@ export function buildGpsTrailGeoJson(points) {
     features: [
       {
         type: 'Feature',
-        properties: { kind: 'gps_trail' },
+        properties: { kind: 'gps_trail', point_count: coords.length },
         geometry: { type: 'LineString', coordinates: coords },
       },
     ],
@@ -351,7 +373,8 @@ export function resolveGpsStageBounds(historyRows = []) {
  * @param {ReturnType<typeof resolveGpsStageBounds>} bounds
  */
 export function filterGpsPointsByStage(points, stage, bounds) {
-  if (!points?.length || stage === 'all') return points || []
+  const ordered = orderGpsPointsByTime(points)
+  if (!ordered.length || stage === 'all') return ordered
   const window =
     stage === 'collection'
       ? bounds.collection
@@ -362,7 +385,7 @@ export function filterGpsPointsByStage(points, stage, bounds) {
   const startMs = window.start ? new Date(window.start).getTime() : null
   const endMs = window.end ? new Date(window.end).getTime() : null
 
-  return points.filter((p) => {
+  return ordered.filter((p) => {
     const t = new Date(p.recorded_at).getTime()
     if (!Number.isFinite(t)) return false
     if (stage === 'pre_job') {

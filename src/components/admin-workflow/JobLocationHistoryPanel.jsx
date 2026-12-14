@@ -385,8 +385,8 @@ export default function JobLocationHistoryPanel({
 
           {gaps.length > 0 ? (
             <p className="mt-2 rounded-md bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-900">
-              {gaps.length} GPS gap{gaps.length === 1 ? '' : 's'} (≥5 min between points) marked in
-              red dashes on the map — recorded route is not drawn across gaps.
+              {gaps.length} GPS gap{gaps.length === 1 ? '' : 's'} (≥5 min between points) marked as
+              red dots on the map. The violet trail still connects every recorded point in time order.
             </p>
           ) : null}
 

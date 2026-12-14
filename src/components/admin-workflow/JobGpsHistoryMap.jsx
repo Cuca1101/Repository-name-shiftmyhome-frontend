@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import {
-  buildGpsGapConnectorsGeoJson,
   buildGpsTrailGeoJson,
   buildPlannedRouteGeoJson,
   detectGpsGaps,
+  orderGpsPointsByTime,
 } from '../../lib/jobLocationAnalytics'
 
 const FRAME =
@@ -13,16 +13,37 @@ const FRAME =
 
 const SRC = {
   planned: 'gps-hist-planned',
+  recordedFull: 'gps-hist-recorded-full',
   recorded: 'gps-hist-recorded',
   gaps: 'gps-hist-gaps',
   points: 'gps-hist-points',
 }
 const LYR = {
   planned: 'gps-hist-planned-line',
+  recordedFull: 'gps-hist-recorded-full-line',
   recorded: 'gps-hist-recorded-line',
-  gaps: 'gps-hist-gaps-line',
+  gaps: 'gps-hist-gaps-circle',
   points: 'gps-hist-points-circle',
   pointsSelected: 'gps-hist-points-selected',
+}
+
+/** Gap markers at breadcrumb breaks — not long straight connectors (those looked like first→last). */
+function buildGpsGapMarkersGeoJson(gaps) {
+  return {
+    type: 'FeatureCollection',
+    features: (gaps || []).flatMap((g, i) => [
+      {
+        type: 'Feature',
+        properties: { kind: 'gps_gap', index: i + 1, role: 'from' },
+        geometry: { type: 'Point', coordinates: [g.from.lng, g.from.lat] },
+      },
+      {
+        type: 'Feature',
+        properties: { kind: 'gps_gap', index: i + 1, role: 'to' },
+        geometry: { type: 'Point', coordinates: [g.to.lng, g.to.lat] },
+      },
+    ]),
+  }
 }
 
 function emptyFc() {
@@ -120,20 +141,20 @@ export default function JobGpsHistoryMap({
                 type: 'line',
                 source: SRC.planned,
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': '#ea580c', 'line-width': 3, 'line-opacity': 0.55 },
+                paint: { 'line-color': '#ea580c', 'line-width': 3, 'line-opacity': 0.45 },
               })
               map.setPaintProperty(LYR.planned, 'line-dasharray', [2, 2])
             }
-            if (!map.getSource(SRC.gaps)) {
-              map.addSource(SRC.gaps, { type: 'geojson', data: emptyFc() })
+            // Full ordered GPS track (every breadcrumb) — always underneath playback.
+            if (!map.getSource(SRC.recordedFull)) {
+              map.addSource(SRC.recordedFull, { type: 'geojson', data: emptyFc() })
               map.addLayer({
-                id: LYR.gaps,
+                id: LYR.recordedFull,
                 type: 'line',
-                source: SRC.gaps,
+                source: SRC.recordedFull,
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': '#f43f5e', 'line-width': 3, 'line-opacity': 0.85 },
+                paint: { 'line-color': '#a78bfa', 'line-width': 4, 'line-opacity': 0.35 },
               })
-              map.setPaintProperty(LYR.gaps, 'line-dasharray', [1, 2])
             }
             if (!map.getSource(SRC.recorded)) {
               map.addSource(SRC.recorded, { type: 'geojson', data: emptyFc() })
@@ -142,7 +163,22 @@ export default function JobGpsHistoryMap({
                 type: 'line',
                 source: SRC.recorded,
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': '#7c3aed', 'line-width': 5, 'line-opacity': 1 },
+                paint: { 'line-color': '#6d28d9', 'line-width': 5, 'line-opacity': 1 },
+              })
+            }
+            if (!map.getSource(SRC.gaps)) {
+              map.addSource(SRC.gaps, { type: 'geojson', data: emptyFc() })
+              map.addLayer({
+                id: LYR.gaps,
+                type: 'circle',
+                source: SRC.gaps,
+                paint: {
+                  'circle-radius': 6,
+                  'circle-color': '#f43f5e',
+                  'circle-stroke-width': 2,
+                  'circle-stroke-color': '#fff',
+                  'circle-opacity': 0.95,
+                },
               })
             }
             if (!map.getSource(SRC.points)) {
@@ -250,10 +286,13 @@ export default function JobGpsHistoryMap({
     const map = mapRef.current
     if (!map || !mapReady) return
 
+    // Time-ordered full track for the active stage filter — every breadcrumb, never endpoints-only.
+    const ordered = orderGpsPointsByTime(points)
     const planned = buildPlannedRouteGeoJson(pickup, delivery)
+    const fullTrack = buildGpsTrailGeoJson(ordered)
     const pointFc = {
       type: 'FeatureCollection',
-      features: (points || []).map((p, i) => ({
+      features: ordered.map((p, i) => ({
         type: 'Feature',
         properties: { index: i, recorded_at: p.recorded_at, accuracy_m: p.accuracy ?? null },
         geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
@@ -263,7 +302,9 @@ export default function JobGpsHistoryMap({
     try {
       map.resize()
       map.getSource(SRC.planned)?.setData(planned)
+      map.getSource(SRC.recordedFull)?.setData(fullTrack)
       map.getSource(SRC.points)?.setData(pointFc)
+      map.getSource(SRC.gaps)?.setData(buildGpsGapMarkersGeoJson(detectGpsGaps(ordered)))
     } catch {
       /* style may still be loading */
     }
@@ -300,7 +341,7 @@ export default function JobGpsHistoryMap({
     }
     if (pickup) extend(pickup.lng, pickup.lat)
     if (delivery) extend(delivery.lng, delivery.lat)
-    ;(points || []).forEach((p) => extend(p.lng, p.lat))
+    ordered.forEach((p) => extend(p.lng, p.lat))
     if (has) {
       try {
         map.fitBounds(bounds, { padding: 48, duration: 0, maxZoom: 14 })
@@ -310,24 +351,23 @@ export default function JobGpsHistoryMap({
     }
   }, [mapReady, pickup, delivery, points])
 
-  // Progressive recorded route + cursor: redraw violet trail for points[0..playhead].
+  // Progressive bright trail: LineString through every ordered point up to the time cursor.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
 
-    const last = Math.max((points || []).length - 1, 0)
+    const ordered = orderGpsPointsByTime(points)
+    const last = Math.max(ordered.length - 1, 0)
     const raw = cursorIndex != null ? cursorIndex : selectedIndex
     let playhead = Number.isFinite(raw) ? Math.max(0, Math.min(Number(raw), last)) : last
-    // Idle at start: show the full trail. While playing (or scrubbing mid-trail), grow with the cursor.
+    // Idle: draw the complete ordered track. Playing: grow through every point in sequence.
     if (!playing && playhead === 0 && last > 0) playhead = last
 
-    const visible = (points || []).slice(0, playhead + 1)
+    const visible = ordered.slice(0, playhead + 1)
     const recorded = buildGpsTrailGeoJson(visible)
-    const gapLines = buildGpsGapConnectorsGeoJson(detectGpsGaps(visible))
 
     try {
       map.getSource(SRC.recorded)?.setData(recorded)
-      map.getSource(SRC.gaps)?.setData(gapLines)
       if (map.getLayer(LYR.pointsSelected)) {
         map.setFilter(LYR.pointsSelected, ['==', ['to-number', ['get', 'index']], playhead])
       }
@@ -374,8 +414,8 @@ export default function JobGpsHistoryMap({
       />
       <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700 shadow">
         <span className="mr-2 text-orange-600">— Planned</span>
-        <span className="mr-2 text-violet-700">— Recorded GPS</span>
-        <span className="text-rose-600">┄ Gap</span>
+        <span className="mr-2 text-violet-700">— Recorded GPS (all points)</span>
+        <span className="text-rose-600">● Gap</span>
       </div>
       {initError ? (
         <p className="mt-1 text-[11px] text-rose-700">Map error: {initError}</p>
