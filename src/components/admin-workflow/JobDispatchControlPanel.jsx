@@ -271,6 +271,7 @@ export default function JobDispatchControlPanel({
         quote={q}
         linkedJob={linkedJob}
         mapboxToken={String(import.meta.env.VITE_MAPBOX_TOKEN || '').trim()}
+        statusHistory={statusHistory}
       />
 
       {/* Adjustments — visually separate */}
