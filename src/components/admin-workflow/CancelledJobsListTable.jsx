@@ -20,7 +20,7 @@ const TABLE_HEAD = (
       <th className="px-3 py-2.5">Job</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
-      <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
+      <th className="px-3 py-2.5">Driver</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Cancelled</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">By</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Reason</th>
@@ -86,7 +86,9 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                             <JobLocationCell address={collection} variant="collection" dense />
                             <JobLocationCell address={delivery} variant="delivery" dense />
                           </div>
-                          <p className="text-[12px] text-slate-700">{row.driver}</p>
+                          <p className="text-[12px] font-semibold text-slate-800">
+                            Driver <span className="font-bold text-slate-900">{row.driver}</span>
+                          </p>
                           <p className="text-[12px] font-semibold tabular-nums text-slate-800">
                             Cancelled {row.cancelledAtDisplay}
                           </p>
@@ -104,7 +106,7 @@ export default function CancelledJobsListTable({ quotes, jobs, charges = [] }) {
                       <td className="hidden px-3 py-3 align-top md:table-cell">
                         <JobLocationCell address={delivery} variant="delivery" />
                       </td>
-                      <td className="hidden px-3 py-3 align-top text-[12px] font-semibold text-slate-800 lg:table-cell">
+                      <td className="px-3 py-3 align-top text-[12px] font-semibold text-slate-800">
                         {row.driver}
                       </td>
                       <td className="hidden px-3 py-3 align-top md:table-cell">

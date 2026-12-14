@@ -28,6 +28,7 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
   const driverId = q.assigned_driver_id != null ? String(q.assigned_driver_id) : ''
   const driverRec = driverId ? getFleetDriversCached().find((d) => String(d.id) === driverId) ?? null : null
   const driver = resolveAssignedDriverDisplay(q, driverRec)
+  const driverLabel = String(driver.name || driver.partner || '').trim() || 'Unassigned'
   const badge = dispatchWorkflowBadge(q, job)
   const journeyLabel = confirmedJourneyLabel(q.operational_status)
   const moveDate = q.move_date ? formatDateUK(q.move_date) : '—'
@@ -65,9 +66,9 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
             {moveDate}
             {volCrew && volCrew !== '—' ? <span className="font-normal text-slate-500"> · {volCrew}</span> : null}
           </p>
-          <p className="text-[12px] text-slate-700">
-            <span className="font-semibold text-slate-500">Driver:</span> {driver.name || driver.partner || '—'}
-            {driver.phone ? <span className="text-slate-500"> · {driver.phone}</span> : null}
+          <p className="text-[12px] font-semibold text-slate-800">
+            Driver <span className="font-bold text-slate-900">{driverLabel}</span>
+            {driver.phone ? <span className="font-normal text-slate-500"> · {driver.phone}</span> : null}
           </p>
           <div data-row-stop>
             <JobAcceptedListPayoutSummary q={q} onUpdated={onUpdated} />
@@ -89,9 +90,9 @@ export default function JobAcceptedListRow({ q, job = null, onUpdated }) {
         <p className="mt-0.5 truncate text-[11px] text-slate-500">{volCrew}</p>
       </td>
 
-      {/* Laptop+: driver */}
-      <td className="hidden min-w-[8rem] px-3 py-3 align-top lg:table-cell">
-        <p className="truncate text-[12px] font-semibold text-slate-900">{driver.name || driver.partner || '—'}</p>
+      {/* Driver stays visible on every viewport */}
+      <td className="min-w-[8rem] px-3 py-3 align-top">
+        <p className="truncate text-[12px] font-semibold text-slate-900">{driverLabel}</p>
         {driver.phone ? (
           <p className="mt-0.5 truncate text-[11px] text-slate-500" title={driver.phone}>
             {driver.phone}

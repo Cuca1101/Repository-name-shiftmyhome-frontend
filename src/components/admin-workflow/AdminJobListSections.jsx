@@ -11,6 +11,7 @@ const AVAILABLE_LIST_HEADER = (
     <span>Collection</span>
     <span>Delivery</span>
     <span>Move</span>
+    <span>Driver</span>
     <span>Payment</span>
     <span className="text-right">Action</span>
   </div>

@@ -423,6 +423,10 @@ export default function AdminJobOperationsCard({
     ? { label: customerPayment.label, tone: customerPayment.tone }
     : paymentBadge(fin, q)
   const assign = assignmentBadge(q, overrides)
+  const driverLabel =
+    String(q.assigned_driver_name || overrides.assignedDriver || '').trim() ||
+    String(q.assigned_partner_company || overrides.assignedPartnerCompany || '').trim() ||
+    'Unassigned'
   const moveWhen = q.move_date ? formatDateUK(q.move_date) : '—'
   const arrival = formatMoveArrivalSummary(q, kv)
   const service = String(q.service || q.service_type || kv['Selected service'] || '—')
@@ -715,6 +719,10 @@ export default function AdminJobOperationsCard({
             </div>
           </div>
 
+          <p className="text-[12px] font-semibold text-slate-800">
+            Driver <span className="font-bold text-slate-900">{driverLabel}</span>
+          </p>
+
           {cardVariant === 'marketplace' ? metaChips : null}
           {workflowRows.length > 0 ? <WorkflowHint rows={workflowRows} /> : null}
           {marketplaceHints}
@@ -755,6 +763,10 @@ export default function AdminJobOperationsCard({
             {workflowRows.length > 0 ? <WorkflowHint rows={workflowRows} /> : null}
             {marketplaceHints}
             {marketplacePayoutMeta}
+          </div>
+
+          <div className="min-w-0">
+            <p className="truncate text-[12px] font-semibold text-slate-900">{driverLabel}</p>
           </div>
 
           <div className="min-w-0">

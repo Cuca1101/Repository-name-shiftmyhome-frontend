@@ -36,10 +36,10 @@ export function jobRowOpenProps(navigate, href) {
 /**
  * Available Jobs row grid:
  * - mobile/tablet: stacked (handled in component)
- * - laptop + desktop (lg+): same full 6-column desktop table
+ * - laptop + desktop (lg+): full table including always-visible Driver
  */
 export const AVAILABLE_JOB_ROW_GRID =
-  'lg:grid lg:grid-cols-[minmax(12rem,1.2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(7.5rem,0.85fr)_minmax(8rem,0.95fr)_minmax(10rem,0.9fr)] lg:items-center lg:gap-4'
+  'lg:grid lg:grid-cols-[minmax(11rem,1.15fr)_minmax(8.5rem,1fr)_minmax(8.5rem,1fr)_minmax(7rem,0.8fr)_minmax(7rem,0.75fr)_minmax(7.5rem,0.9fr)_minmax(9.5rem,0.85fr)] lg:items-center lg:gap-4'
 
 /** Pale-blue table header row classes (mockup). */
 export const JOB_TABLE_HEAD_ROW =

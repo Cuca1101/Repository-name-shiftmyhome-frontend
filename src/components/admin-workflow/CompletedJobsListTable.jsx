@@ -20,7 +20,8 @@ const TABLE_HEAD = (
       <th className="px-3 py-2.5">Job</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Collection</th>
       <th className="hidden px-3 py-2.5 md:table-cell">Delivery</th>
-      <th className="hidden px-3 py-2.5 lg:table-cell">Driver</th>
+      {/* Driver stays visible on every viewport — was lg-only, so phones/tablets never saw it in the grid. */}
+      <th className="px-3 py-2.5">Driver</th>
       <th className="hidden px-3 py-2.5 text-right md:table-cell">Customer</th>
       <th className="hidden px-3 py-2.5 text-right md:table-cell">Driver pay</th>
       <th className="hidden px-3 py-2.5 lg:table-cell">Completed</th>
@@ -83,16 +84,18 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
                       {tip ? <JobStatusBadge label={tip.label} tone="emerald" /> : null}
                     </div>
 
-                    {/* Mobile: nest route, money, completed time */}
+                    {/* Phone layout: nest route, driver, money, completed time under the job cell */}
                     <div className="mt-2 space-y-2 md:hidden">
                       <div className="grid grid-cols-1 gap-1.5 xxs:grid-cols-2">
                         <JobLocationCell address={collection} variant="collection" dense />
                         <JobLocationCell address={delivery} variant="delivery" dense />
                       </div>
+                      <p className="text-[12px] font-semibold text-slate-800">
+                        Driver <span className="font-bold text-slate-900">{row.driver}</span>
+                      </p>
                       <p className="text-[12px] font-semibold tabular-nums text-slate-800">
                         Completed {row.completedAtDisplay}
                       </p>
-                      <p className="text-[12px] text-slate-700">{row.driver}</p>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
                         <span>
                           Customer{' '}
@@ -115,7 +118,7 @@ export default function CompletedJobsListTable({ quotes, jobs }) {
                   <td className="hidden px-3 py-3 align-top md:table-cell">
                     <JobLocationCell address={delivery} variant="delivery" />
                   </td>
-                  <td className="hidden px-3 py-3 align-top text-[12px] font-semibold text-slate-800 lg:table-cell">
+                  <td className="px-3 py-3 align-top text-[12px] font-semibold text-slate-800">
                     {row.driver}
                   </td>
                   <td className="hidden px-3 py-3 text-right align-top tabular-nums text-[13px] font-bold text-brand-700 md:table-cell">

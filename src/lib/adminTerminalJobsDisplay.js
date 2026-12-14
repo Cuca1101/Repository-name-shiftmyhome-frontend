@@ -35,7 +35,7 @@ export function completedJobDisplayFields(q, job = null) {
     driver:
       String(q.assigned_driver_name || mergedAdminWorkflowForQuote(q).assignedDriver || '').trim() ||
       String(q.assigned_partner_company || mergedAdminWorkflowForQuote(q).assignedPartnerCompany || '').trim() ||
-      '—',
+      'Unassigned',
     customerTotal: fin.customerTotal,
     driverPayout: payment.driverPayout,
     platformProfit,
@@ -82,7 +82,7 @@ export function cancelledJobDisplayFields(q, job = null, charges = []) {
     driver:
       String(q.assigned_driver_name || o.assignedDriver || '').trim() ||
       String(q.assigned_partner_company || o.assignedPartnerCompany || '').trim() ||
-      '—',
+      'Unassigned',
     reason,
     cancelledBy,
     cancelledAt,
