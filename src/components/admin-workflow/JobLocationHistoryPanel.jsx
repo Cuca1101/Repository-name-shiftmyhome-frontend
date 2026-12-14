@@ -231,13 +231,22 @@ export default function JobLocationHistoryPanel({
               selectedIndex={selectedIndex}
               onSelectIndex={setSelectedIndex}
               cursorIndex={selectedIndex}
+              playing={playing}
             />
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setPlaying((p) => !p)}
+              onClick={() => {
+                if (playing) {
+                  setPlaying(false)
+                  return
+                }
+                // Restart from the first point so the violet trail draws progressively.
+                setSelectedIndex(0)
+                setPlaying(true)
+              }}
               disabled={filteredPoints.length < 2}
               className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >

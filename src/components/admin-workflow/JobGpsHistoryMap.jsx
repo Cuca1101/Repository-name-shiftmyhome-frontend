@@ -3,7 +3,7 @@ import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import {
   buildGpsGapConnectorsGeoJson,
-  buildGpsTrailSegmentsGeoJson,
+  buildGpsTrailGeoJson,
   buildPlannedRouteGeoJson,
   detectGpsGaps,
 } from '../../lib/jobLocationAnalytics'
@@ -42,6 +42,7 @@ function stopPin(number, color, label) {
 
 /**
  * Planned (orange) vs recorded GPS (violet) map for job details history.
+ * Recorded trail follows the time cursor: points[0..playhead] as a continuous line.
  * Container pattern matches CustomerLeadRouteMap: Mapbox mounts on the sized host itself.
  */
 export default function JobGpsHistoryMap({
@@ -52,6 +53,7 @@ export default function JobGpsHistoryMap({
   selectedIndex,
   onSelectIndex,
   cursorIndex = null,
+  playing = false,
 }) {
   const accessToken = String(token || import.meta.env.VITE_MAPBOX_TOKEN || '').trim()
   const hostRef = useRef(null)
@@ -140,7 +142,7 @@ export default function JobGpsHistoryMap({
                 type: 'line',
                 source: SRC.recorded,
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': '#7c3aed', 'line-width': 4, 'line-opacity': 0.9 },
+                paint: { 'line-color': '#7c3aed', 'line-width': 5, 'line-opacity': 1 },
               })
             }
             if (!map.getSource(SRC.points)) {
@@ -248,10 +250,7 @@ export default function JobGpsHistoryMap({
     const map = mapRef.current
     if (!map || !mapReady) return
 
-    const gaps = detectGpsGaps(points)
     const planned = buildPlannedRouteGeoJson(pickup, delivery)
-    const recorded = buildGpsTrailSegmentsGeoJson(points, gaps)
-    const gapLines = buildGpsGapConnectorsGeoJson(gaps)
     const pointFc = {
       type: 'FeatureCollection',
       features: (points || []).map((p, i) => ({
@@ -264,8 +263,6 @@ export default function JobGpsHistoryMap({
     try {
       map.resize()
       map.getSource(SRC.planned)?.setData(planned)
-      map.getSource(SRC.recorded)?.setData(recorded)
-      map.getSource(SRC.gaps)?.setData(gapLines)
       map.getSource(SRC.points)?.setData(pointFc)
     } catch {
       /* style may still be loading */
@@ -313,27 +310,32 @@ export default function JobGpsHistoryMap({
     }
   }, [mapReady, pickup, delivery, points])
 
+  // Progressive recorded route + cursor: redraw violet trail for points[0..playhead].
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
+
+    const last = Math.max((points || []).length - 1, 0)
+    const raw = cursorIndex != null ? cursorIndex : selectedIndex
+    let playhead = Number.isFinite(raw) ? Math.max(0, Math.min(Number(raw), last)) : last
+    // Idle at start: show the full trail. While playing (or scrubbing mid-trail), grow with the cursor.
+    if (!playing && playhead === 0 && last > 0) playhead = last
+
+    const visible = (points || []).slice(0, playhead + 1)
+    const recorded = buildGpsTrailGeoJson(visible)
+    const gapLines = buildGpsGapConnectorsGeoJson(detectGpsGaps(visible))
+
     try {
+      map.getSource(SRC.recorded)?.setData(recorded)
+      map.getSource(SRC.gaps)?.setData(gapLines)
       if (map.getLayer(LYR.pointsSelected)) {
-        map.setFilter(LYR.pointsSelected, [
-          '==',
-          ['to-number', ['get', 'index']],
-          Number.isFinite(selectedIndex) ? selectedIndex : -1,
-        ])
+        map.setFilter(LYR.pointsSelected, ['==', ['to-number', ['get', 'index']], playhead])
       }
     } catch {
       /* ignore */
     }
-  }, [mapReady, selectedIndex])
 
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !mapReady) return
-    const idx = cursorIndex != null ? cursorIndex : selectedIndex
-    const point = Number.isFinite(idx) ? points[idx] : null
+    const point = visible[visible.length - 1] || null
     if (!point) {
       try {
         cursorMarkerRef.current?.remove()
@@ -351,7 +353,7 @@ export default function JobGpsHistoryMap({
     } else {
       cursorMarkerRef.current.setLngLat([point.lng, point.lat])
     }
-  }, [mapReady, cursorIndex, selectedIndex, points])
+  }, [mapReady, points, selectedIndex, cursorIndex, playing])
 
   if (!accessToken) {
     return (
