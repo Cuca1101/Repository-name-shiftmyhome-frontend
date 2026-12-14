@@ -42,6 +42,7 @@ import {
 } from '../lib/driverAdminLifecycle'
 import { deleteDriverAccountAdmin } from '../lib/deleteDriverAccountAdmin'
 import DriverLifecycleActions from './admin/DriverLifecycleActions'
+import DriverGpsHistoryPanel from './admin/DriverGpsHistoryPanel'
 
 const fieldInput =
   'mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25'
@@ -866,6 +867,11 @@ export default function DriversAdmin() {
               </div>
             ) : null}
           </dl>
+          <DriverGpsHistoryPanel
+            driverId={String(draft.id || '')}
+            driverName={String(draft.name || '')}
+            mapboxToken={String(import.meta.env.VITE_MAPBOX_TOKEN || '').trim()}
+          />
         </ModalShell>
       ) : null}
 

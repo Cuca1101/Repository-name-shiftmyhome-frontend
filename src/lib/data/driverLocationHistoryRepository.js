@@ -72,27 +72,39 @@ export async function fetchDriverLocationHistoryForQuote(quoteId, opts = {}) {
 }
 
 /**
- * Latest trail for active job on operations map (driver drawer).
+ * GPS trail for one driver. Omit quoteId to aggregate across all bookings
+ * (first job → today). Pass quoteId to scope to a single job.
  * @param {string} driverId
  * @param {string} [quoteId]
+ * @param {{ limit?: number, since?: string }} [opts]
  */
-export async function fetchDriverLocationHistoryForDriver(driverId, quoteId) {
+export async function fetchDriverLocationHistoryForDriver(driverId, quoteId, opts = {}) {
   if (!isSupabaseConfigured || !supabase) return []
   const did = String(driverId || '').trim()
   if (!did) return []
+
+  const limit = opts.limit && opts.limit > 0 ? Math.min(opts.limit, 8000) : 5000
+  const since = opts.since != null ? String(opts.since).trim() : ''
 
   let query = supabase
     .from(TABLE)
     .select(HISTORY_SELECT)
     .eq('driver_id', did)
     .order('recorded_at', { ascending: true })
-    .limit(1500)
+    .limit(limit)
 
   const qid = String(quoteId || '').trim()
   if (qid) query = query.eq('quote_id', qid)
+  if (since) query = query.gte('recorded_at', since)
 
   const { data, error } = await query
-  if (error) return []
+  if (error) {
+    if (import.meta.env.DEV) {
+      // eslint-disable-next-line no-console
+      console.warn('[driver_location_history] driver fetch failed', error.message)
+    }
+    return []
+  }
 
   return (data ?? []).map(mapHistoryRow).filter(Boolean)
 }
