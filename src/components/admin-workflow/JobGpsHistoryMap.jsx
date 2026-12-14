@@ -9,7 +9,7 @@ import {
 } from '../../lib/jobLocationAnalytics'
 
 const FRAME =
-  'relative h-[240px] min-h-[240px] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100 sm:h-[280px]'
+  'relative h-[240px] min-h-[240px] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:h-[280px] sm:min-h-[280px]'
 
 const SRC = {
   planned: 'gps-hist-planned',
@@ -42,15 +42,7 @@ function stopPin(number, color, label) {
 
 /**
  * Planned (orange) vs recorded GPS (violet) map for job details history.
- * @param {{
- *   token: string,
- *   pickup: { lng: number, lat: number } | null,
- *   delivery: { lng: number, lat: number } | null,
- *   points: Array<{ lng: number, lat: number, recorded_at: string, accuracy?: number | null }>,
- *   selectedIndex: number,
- *   onSelectIndex: (index: number) => void,
- *   cursorIndex: number | null,
- * }} props
+ * Container pattern matches CustomerLeadRouteMap: Mapbox mounts on the sized host itself.
  */
 export default function JobGpsHistoryMap({
   token,
@@ -61,133 +53,174 @@ export default function JobGpsHistoryMap({
   onSelectIndex,
   cursorIndex = null,
 }) {
+  const accessToken = String(token || import.meta.env.VITE_MAPBOX_TOKEN || '').trim()
   const hostRef = useRef(null)
   const mapRef = useRef(null)
   const stopMarkersRef = useRef([])
   const cursorMarkerRef = useRef(null)
+  const pointsRef = useRef(points)
+  const pickupRef = useRef(pickup)
+  const deliveryRef = useRef(delivery)
+  pointsRef.current = points
+  pickupRef.current = pickup
+  deliveryRef.current = delivery
   const [mapReady, setMapReady] = useState(0)
+  const [initError, setInitError] = useState('')
   const onSelectRef = useRef(onSelectIndex)
   onSelectRef.current = onSelectIndex
 
   useEffect(() => {
     const host = hostRef.current
-    if (!host || !token) return undefined
+    if (!host || !accessToken) return undefined
+
     let cancelled = false
     let map = null
+    /** @type {number[]} */
     let timers = []
-    let observer
+    /** @type {ResizeObserver | undefined} */
+    let resizeObserver
+    /** @type {ResizeObserver | undefined} */
+    let sizeObserver
 
     const start = () => {
       if (cancelled || map) return
       const box = host.getBoundingClientRect()
       if (box.width < 2 || box.height < 2) return
 
-      mapboxgl.accessToken = token
-      const center = pickup
-        ? [pickup.lng, pickup.lat]
-        : points[0]
-          ? [points[0].lng, points[0].lat]
-          : [-3.2, 55.95]
-      map = new mapboxgl.Map({
-        container: host,
-        style: 'mapbox://styles/mapbox/streets-v12',
-        center,
-        zoom: 11,
-        attributionControl: true,
-      })
-      mapRef.current = map
-      map.addControl(new mapboxgl.NavigationControl({ visualizePitch: false }), 'top-right')
+      try {
+        mapboxgl.accessToken = accessToken
+        const pu = pickupRef.current
+        const pts = pointsRef.current || []
+        const center = pu
+          ? [pu.lng, pu.lat]
+          : pts[0]
+            ? [pts[0].lng, pts[0].lat]
+            : [-3.2, 55.95]
 
-      const onLoad = () => {
-        map.addSource(SRC.planned, { type: 'geojson', data: emptyFc() })
-        map.addLayer({
-          id: LYR.planned,
-          type: 'line',
-          source: SRC.planned,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#ea580c', 'line-width': 3, 'line-opacity': 0.55, 'line-dasharray': [2, 2] },
+        map = new mapboxgl.Map({
+          container: host,
+          style: 'mapbox://styles/mapbox/streets-v12',
+          center,
+          zoom: 11,
+          attributionControl: true,
         })
+        mapRef.current = map
+        map.addControl(new mapboxgl.NavigationControl({ visualizePitch: false }), 'top-right')
+        setInitError('')
 
-        map.addSource(SRC.gaps, { type: 'geojson', data: emptyFc() })
-        map.addLayer({
-          id: LYR.gaps,
-          type: 'line',
-          source: SRC.gaps,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#f43f5e', 'line-width': 3, 'line-opacity': 0.85, 'line-dasharray': [1, 2] },
-        })
-
-        map.addSource(SRC.recorded, { type: 'geojson', data: emptyFc() })
-        map.addLayer({
-          id: LYR.recorded,
-          type: 'line',
-          source: SRC.recorded,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#7c3aed', 'line-width': 4, 'line-opacity': 0.9 },
-        })
-
-        map.addSource(SRC.points, { type: 'geojson', data: emptyFc() })
-        map.addLayer({
-          id: LYR.points,
-          type: 'circle',
-          source: SRC.points,
-          paint: {
-            'circle-radius': 4,
-            'circle-color': '#6d28d9',
-            'circle-stroke-width': 1,
-            'circle-stroke-color': '#fff',
-            'circle-opacity': 0.85,
-          },
-        })
-        map.addLayer({
-          id: LYR.pointsSelected,
-          type: 'circle',
-          source: SRC.points,
-          filter: ['==', ['get', 'index'], -1],
-          paint: {
-            'circle-radius': 8,
-            'circle-color': '#db2777',
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#fff',
-          },
-        })
-
-        map.on('click', LYR.points, (e) => {
-          const idx = Number(e.features?.[0]?.properties?.index)
-          if (Number.isFinite(idx)) onSelectRef.current?.(idx)
-        })
-        map.on('mouseenter', LYR.points, () => {
-          map.getCanvas().style.cursor = 'pointer'
-        })
-        map.on('mouseleave', LYR.points, () => {
-          map.getCanvas().style.cursor = ''
-        })
-
-        setMapReady((n) => n + 1)
-      }
-
-      if (map.isStyleLoaded()) onLoad()
-      else map.once('load', onLoad)
-
-      const resize = () => {
-        try {
-          map.resize()
-        } catch {
-          /* ignore */
+        const onLoad = () => {
+          if (cancelled || !map) return
+          try {
+            if (!map.getSource(SRC.planned)) {
+              map.addSource(SRC.planned, { type: 'geojson', data: emptyFc() })
+              map.addLayer({
+                id: LYR.planned,
+                type: 'line',
+                source: SRC.planned,
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: { 'line-color': '#ea580c', 'line-width': 3, 'line-opacity': 0.55 },
+              })
+              map.setPaintProperty(LYR.planned, 'line-dasharray', [2, 2])
+            }
+            if (!map.getSource(SRC.gaps)) {
+              map.addSource(SRC.gaps, { type: 'geojson', data: emptyFc() })
+              map.addLayer({
+                id: LYR.gaps,
+                type: 'line',
+                source: SRC.gaps,
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: { 'line-color': '#f43f5e', 'line-width': 3, 'line-opacity': 0.85 },
+              })
+              map.setPaintProperty(LYR.gaps, 'line-dasharray', [1, 2])
+            }
+            if (!map.getSource(SRC.recorded)) {
+              map.addSource(SRC.recorded, { type: 'geojson', data: emptyFc() })
+              map.addLayer({
+                id: LYR.recorded,
+                type: 'line',
+                source: SRC.recorded,
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: { 'line-color': '#7c3aed', 'line-width': 4, 'line-opacity': 0.9 },
+              })
+            }
+            if (!map.getSource(SRC.points)) {
+              map.addSource(SRC.points, { type: 'geojson', data: emptyFc() })
+              map.addLayer({
+                id: LYR.points,
+                type: 'circle',
+                source: SRC.points,
+                paint: {
+                  'circle-radius': 5,
+                  'circle-color': '#6d28d9',
+                  'circle-stroke-width': 1,
+                  'circle-stroke-color': '#fff',
+                  'circle-opacity': 0.9,
+                },
+              })
+              map.addLayer({
+                id: LYR.pointsSelected,
+                type: 'circle',
+                source: SRC.points,
+                filter: ['==', ['to-number', ['get', 'index']], -1],
+                paint: {
+                  'circle-radius': 9,
+                  'circle-color': '#db2777',
+                  'circle-stroke-width': 2,
+                  'circle-stroke-color': '#fff',
+                },
+              })
+              map.on('click', LYR.points, (e) => {
+                const idx = Number(e.features?.[0]?.properties?.index)
+                if (Number.isFinite(idx)) onSelectRef.current?.(idx)
+              })
+              map.on('mouseenter', LYR.points, () => {
+                map.getCanvas().style.cursor = 'pointer'
+              })
+              map.on('mouseleave', LYR.points, () => {
+                map.getCanvas().style.cursor = ''
+              })
+            }
+            setMapReady((n) => n + 1)
+          } catch (err) {
+            setInitError(err instanceof Error ? err.message : 'Map layers failed to load')
+          }
         }
-      }
-      timers = [80, 250].map((ms) => window.setTimeout(resize, ms))
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => resize())
-        observer.observe(host)
+
+        if (map.isStyleLoaded()) onLoad()
+        else map.once('load', onLoad)
+
+        const resize = () => {
+          try {
+            map?.resize()
+          } catch {
+            /* ignore */
+          }
+        }
+        timers = [80, 250, 600].map((ms) => window.setTimeout(resize, ms))
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => resize())
+          resizeObserver.observe(host)
+        }
+      } catch (err) {
+        setInitError(err instanceof Error ? err.message : 'Map failed to start')
+        map = null
+        mapRef.current = null
       }
     }
 
     start()
+    // Retry when the host gets a real size (same pattern as CustomerLeadRouteMap).
+    if (!map && typeof ResizeObserver !== 'undefined') {
+      sizeObserver = new ResizeObserver(() => start())
+      sizeObserver.observe(host)
+    }
+    timers.push(window.setTimeout(start, 100), window.setTimeout(start, 400))
+
     return () => {
       cancelled = true
       timers.forEach((id) => window.clearTimeout(id))
-      observer?.disconnect()
+      resizeObserver?.disconnect()
+      sizeObserver?.disconnect()
       stopMarkersRef.current.forEach((m) => {
         try {
           m.remove()
@@ -209,8 +242,7 @@ export default function JobGpsHistoryMap({
       }
       mapRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount once per token
-  }, [token])
+  }, [accessToken])
 
   useEffect(() => {
     const map = mapRef.current
@@ -222,7 +254,7 @@ export default function JobGpsHistoryMap({
     const gapLines = buildGpsGapConnectorsGeoJson(gaps)
     const pointFc = {
       type: 'FeatureCollection',
-      features: points.map((p, i) => ({
+      features: (points || []).map((p, i) => ({
         type: 'Feature',
         properties: { index: i, recorded_at: p.recorded_at, accuracy_m: p.accuracy ?? null },
         geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
@@ -230,13 +262,11 @@ export default function JobGpsHistoryMap({
     }
 
     try {
+      map.resize()
       map.getSource(SRC.planned)?.setData(planned)
       map.getSource(SRC.recorded)?.setData(recorded)
       map.getSource(SRC.gaps)?.setData(gapLines)
       map.getSource(SRC.points)?.setData(pointFc)
-      if (map.getLayer(LYR.pointsSelected)) {
-        map.setFilter(LYR.pointsSelected, ['==', ['get', 'index'], selectedIndex])
-      }
     } catch {
       /* style may still be loading */
     }
@@ -273,7 +303,7 @@ export default function JobGpsHistoryMap({
     }
     if (pickup) extend(pickup.lng, pickup.lat)
     if (delivery) extend(delivery.lng, delivery.lat)
-    points.forEach((p) => extend(p.lng, p.lat))
+    ;(points || []).forEach((p) => extend(p.lng, p.lat))
     if (has) {
       try {
         map.fitBounds(bounds, { padding: 48, duration: 0, maxZoom: 14 })
@@ -281,7 +311,23 @@ export default function JobGpsHistoryMap({
         /* ignore */
       }
     }
-  }, [mapReady, pickup, delivery, points, selectedIndex])
+  }, [mapReady, pickup, delivery, points])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    try {
+      if (map.getLayer(LYR.pointsSelected)) {
+        map.setFilter(LYR.pointsSelected, [
+          '==',
+          ['to-number', ['get', 'index']],
+          Number.isFinite(selectedIndex) ? selectedIndex : -1,
+        ])
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [mapReady, selectedIndex])
 
   useEffect(() => {
     const map = mapRef.current
@@ -307,22 +353,36 @@ export default function JobGpsHistoryMap({
     }
   }, [mapReady, cursorIndex, selectedIndex, points])
 
-  if (!token) {
+  if (!accessToken) {
     return (
-      <div className={`${FRAME} flex items-center justify-center text-xs text-slate-500`}>
+      <div className={`${FRAME} flex items-center justify-center bg-slate-100 text-xs text-slate-500`}>
         Mapbox token missing — GPS trail map unavailable.
       </div>
     )
   }
 
   return (
-    <div className={FRAME}>
-      <div ref={hostRef} className="absolute inset-0" />
-      <div className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700 shadow">
+    <div className="relative">
+      <div
+        ref={hostRef}
+        className={FRAME}
+        role="img"
+        aria-label="Driver GPS history map"
+        style={{ height: 280 }}
+      />
+      <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700 shadow">
         <span className="mr-2 text-orange-600">— Planned</span>
         <span className="mr-2 text-violet-700">— Recorded GPS</span>
         <span className="text-rose-600">┄ Gap</span>
       </div>
+      {initError ? (
+        <p className="mt-1 text-[11px] text-rose-700">Map error: {initError}</p>
+      ) : null}
+      {!mapReady && !initError ? (
+        <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-xs text-slate-600">
+          Loading GPS map…
+        </p>
+      ) : null}
     </div>
   )
 }

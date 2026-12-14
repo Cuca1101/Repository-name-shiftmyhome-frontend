@@ -222,9 +222,9 @@ export default function JobLocationHistoryPanel({
             ))}
           </div>
 
-          <div className="mt-3">
+          <div className="mt-3 min-h-[280px]">
             <JobGpsHistoryMap
-              token={mapboxToken}
+              token={mapboxToken || String(import.meta.env.VITE_MAPBOX_TOKEN || '').trim()}
               pickup={coords.pickup}
               delivery={coords.delivery}
               points={filteredPoints}
