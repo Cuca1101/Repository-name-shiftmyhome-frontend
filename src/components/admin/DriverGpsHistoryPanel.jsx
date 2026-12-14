@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { formatDateTimeUK } from '../../lib/formatDateDisplay'
 import { fetchDriverLocationHistoryForDriver } from '../../lib/data/driverLocationHistoryRepository'
 import { isSupabaseConfigured, supabase } from '../../lib/supabase'
 import {
   analyzeRouteDeviation,
   buildGpsPointsCsv,
   buildGpsPointsGeoJson,
-  detectGpsGaps,
-  detectLocationStops,
   downloadTextFile,
+  filterGpsPointsByHistoryWindow,
   filterGpsPointsByStage,
+  formatExportRangeSlug,
+  fromDatetimeLocalValue,
   orderGpsPointsByTime,
+  resolveJobGpsHistoryWindow,
   resolveGpsStageBounds,
+  toDatetimeLocalValue,
 } from '../../lib/jobLocationAnalytics'
 import { resolveQuoteCollectionAddress, resolveQuoteDeliveryAddress } from '../../lib/quoteAddressResolve'
 import { geocodeAddressCached } from '../../lib/operationsMapGeocodeCache'
 import JobGpsHistoryMap from '../admin-workflow/JobGpsHistoryMap'
-
-function formatAccuracy(accuracy) {
-  if (accuracy == null || !Number.isFinite(Number(accuracy))) return '—'
-  const n = Number(accuracy)
-  return n >= 10 ? `${Math.round(n)} m` : `${n.toFixed(1)} m`
-}
+import GpsExportRangeControls from '../admin-workflow/GpsExportRangeControls'
 
 /**
  * Cross-job GPS history for one driver (all bookings, time-ordered).
@@ -52,6 +49,8 @@ export default function DriverGpsHistoryPanel({
   const [coords, setCoords] = useState({ pickup: null, delivery: null })
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [exportStartLocal, setExportStartLocal] = useState('')
+  const [exportEndLocal, setExportEndLocal] = useState('')
   const playRef = useRef(null)
 
   const load = useCallback(async () => {
@@ -136,6 +135,33 @@ export default function DriverGpsHistoryPanel({
     return filterGpsPointsByStage(bookingScoped, stageFilter, stageBounds)
   }, [bookingScoped, bookingFilter, stageFilter, stageBounds])
 
+  const defaultExportWindow = useMemo(() => {
+    if (bookingFilter !== 'all' && quoteRows[bookingFilter]) {
+      return resolveJobGpsHistoryWindow(quoteRows[bookingFilter], statusByQuote[bookingFilter] || [])
+    }
+    const ordered = orderGpsPointsByTime(bookingScoped)
+    return {
+      startIso: ordered[0]?.recorded_at || null,
+      endIso: ordered.length ? ordered[ordered.length - 1].recorded_at : null,
+    }
+  }, [bookingFilter, quoteRows, statusByQuote, bookingScoped])
+
+  useEffect(() => {
+    setExportStartLocal(toDatetimeLocalValue(defaultExportWindow.startIso))
+    setExportEndLocal(toDatetimeLocalValue(defaultExportWindow.endIso))
+  }, [defaultExportWindow.startIso, defaultExportWindow.endIso, bookingFilter, stageFilter])
+
+  const exportRangeIso = useMemo(() => {
+    const startIso = fromDatetimeLocalValue(exportStartLocal) || defaultExportWindow.startIso
+    const endIso = fromDatetimeLocalValue(exportEndLocal) || defaultExportWindow.endIso
+    return { startIso, endIso }
+  }, [exportStartLocal, exportEndLocal, defaultExportWindow.startIso, defaultExportWindow.endIso])
+
+  const exportPoints = useMemo(
+    () => filterGpsPointsByHistoryWindow(filteredPoints, exportRangeIso),
+    [filteredPoints, exportRangeIso],
+  )
+
   useEffect(() => {
     setSelectedIndex(Math.max(filteredPoints.length - 1, 0))
     setPlaying(false)
@@ -166,16 +192,17 @@ export default function DriverGpsHistoryPanel({
     }
   }, [token, bookingFilter, quoteRows])
 
-  const stops = useMemo(() => detectLocationStops(filteredPoints), [filteredPoints])
-  const gaps = useMemo(() => detectGpsGaps(filteredPoints), [filteredPoints])
   const deviation = useMemo(
     () => analyzeRouteDeviation(filteredPoints, coords.pickup, coords.delivery),
     [filteredPoints, coords.pickup, coords.delivery],
   )
 
-  const hasTrail = filteredPoints.length >= 2
-  const selected = filteredPoints[selectedIndex] || null
-  const exportBase = `gps-driver-${String(driverName || did || 'driver').replace(/[^\w-]+/g, '_')}`
+  const exportOpts = {
+    driverName,
+    exportRangeStart: exportRangeIso.startIso,
+    exportRangeEnd: exportRangeIso.endIso,
+  }
+  const exportBase = `gps-driver-${String(driverName || did || 'driver').replace(/[^\w-]+/g, '_')}-${formatExportRangeSlug(exportRangeIso.startIso, exportRangeIso.endIso)}`
 
   useEffect(() => {
     if (!playing || filteredPoints.length < 2) return undefined
@@ -194,17 +221,26 @@ export default function DriverGpsHistoryPanel({
   }, [playing, filteredPoints.length])
 
   function handleDownloadCsv() {
-    if (!filteredPoints.length) return
-    downloadTextFile(`${exportBase}.csv`, buildGpsPointsCsv(filteredPoints), 'text/csv;charset=utf-8')
+    if (!exportPoints.length) return
+    downloadTextFile(
+      `${exportBase}.csv`,
+      buildGpsPointsCsv(exportPoints, exportOpts),
+      'text/csv;charset=utf-8',
+    )
   }
 
   function handleDownloadGeoJson() {
-    if (!filteredPoints.length) return
+    if (!exportPoints.length) return
     downloadTextFile(
       `${exportBase}.geojson`,
-      `${JSON.stringify(buildGpsPointsGeoJson(filteredPoints), null, 2)}\n`,
+      `${JSON.stringify(buildGpsPointsGeoJson(exportPoints, exportOpts), null, 2)}\n`,
       'application/geo+json;charset=utf-8',
     )
+  }
+
+  function resetExportRange() {
+    setExportStartLocal(toDatetimeLocalValue(defaultExportWindow.startIso))
+    setExportEndLocal(toDatetimeLocalValue(defaultExportWindow.endIso))
   }
 
   if (!did) return null
@@ -225,7 +261,7 @@ export default function DriverGpsHistoryPanel({
           <button
             type="button"
             onClick={handleDownloadCsv}
-            disabled={!filteredPoints.length}
+            disabled={!exportPoints.length}
             className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Download CSV
@@ -233,7 +269,7 @@ export default function DriverGpsHistoryPanel({
           <button
             type="button"
             onClick={handleDownloadGeoJson}
-            disabled={!filteredPoints.length}
+            disabled={!exportPoints.length}
             className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Download GeoJSON
@@ -261,6 +297,15 @@ export default function DriverGpsHistoryPanel({
 
       {points.length > 0 ? (
         <>
+          <GpsExportRangeControls
+            startValue={exportStartLocal}
+            endValue={exportEndLocal}
+            onStartChange={setExportStartLocal}
+            onEndChange={setExportEndLocal}
+            onReset={resetExportRange}
+            hint={`Export downloads ${exportPoints.length} point${exportPoints.length === 1 ? '' : 's'} in the selected range. Filename includes the range.`}
+          />
+
           <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Booking filter">
             <button
               type="button"
@@ -375,63 +420,6 @@ export default function DriverGpsHistoryPanel({
             </span>
           </div>
 
-          {selected ? (
-            <div className="mt-2 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-xs text-slate-800">
-              <p className="font-semibold text-violet-900">Selected GPS point</p>
-              <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
-                <div>
-                  <dt className="text-slate-500">Time</dt>
-                  <dd className="font-medium tabular-nums">{formatDateTimeUK(selected.recorded_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Coordinates</dt>
-                  <dd className="font-medium tabular-nums">
-                    {selected.lat.toFixed(5)}, {selected.lng.toFixed(5)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">GPS precision</dt>
-                  <dd className="font-medium">{formatAccuracy(selected.accuracy)}</dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Booking ID</dt>
-                  <dd className="break-all font-mono text-[10px] font-medium">
-                    {selected.quote_id || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Driver ID</dt>
-                  <dd className="break-all font-mono text-[10px] font-medium">
-                    {selected.driver_id || did}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          ) : null}
-
-          {hasTrail ? (
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <div className="rounded-lg bg-slate-50 p-2">
-                <dt className="text-slate-500">GPS points</dt>
-                <dd className="text-lg font-bold text-slate-900">{filteredPoints.length}</dd>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-2">
-                <dt className="text-slate-500">Bookings</dt>
-                <dd className="text-lg font-bold text-slate-900">
-                  {bookingFilter === 'all' ? bookingIds.length : 1}
-                </dd>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-2">
-                <dt className="text-slate-500">Stops (≥3 min)</dt>
-                <dd className="text-lg font-bold text-slate-900">{stops.length}</dd>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-2">
-                <dt className="text-slate-500">Gaps</dt>
-                <dd className="text-lg font-bold text-slate-900">{gaps.length}</dd>
-              </div>
-            </dl>
-          ) : null}
-
           {bookingFilter !== 'all' && coords.pickup && coords.delivery ? (
             <p className="mt-2 text-[10px] text-slate-500">
               Planned route (orange) is for this booking only. Max off-route{' '}
@@ -440,65 +428,9 @@ export default function DriverGpsHistoryPanel({
           ) : (
             <p className="mt-2 text-[10px] text-slate-500">
               Planned route shows when a single booking is selected. Cross-job view draws recorded
-              GPS only.
+              GPS only. Point lists stay in CSV/GeoJSON export.
             </p>
           )}
-
-          <div className="mt-3">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              GPS points table
-            </p>
-            <div className="mt-1.5 max-h-56 overflow-auto rounded-lg border border-slate-200">
-              <table className="min-w-full text-left text-[11px]">
-                <thead className="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-2 py-1.5">#</th>
-                    <th className="px-2 py-1.5">Time</th>
-                    <th className="px-2 py-1.5">Lat</th>
-                    <th className="px-2 py-1.5">Lng</th>
-                    <th className="px-2 py-1.5">Precision</th>
-                    <th className="px-2 py-1.5">Booking</th>
-                    <th className="px-2 py-1.5">Driver</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPoints.map((p, i) => (
-                    <tr
-                      key={p.id || `${p.recorded_at}-${i}`}
-                      className={`cursor-pointer border-t border-slate-100 ${
-                        i === selectedIndex ? 'bg-violet-50' : 'hover:bg-slate-50'
-                      }`}
-                      onClick={() => {
-                        setPlaying(false)
-                        setSelectedIndex(i)
-                      }}
-                    >
-                      <td className="px-2 py-1 tabular-nums text-slate-500">{i + 1}</td>
-                      <td className="whitespace-nowrap px-2 py-1 tabular-nums">
-                        {formatDateTimeUK(p.recorded_at)}
-                      </td>
-                      <td className="px-2 py-1 tabular-nums">{p.lat.toFixed(5)}</td>
-                      <td className="px-2 py-1 tabular-nums">{p.lng.toFixed(5)}</td>
-                      <td className="px-2 py-1">{formatAccuracy(p.accuracy)}</td>
-                      <td className="max-w-[6rem] truncate px-2 py-1 font-mono text-[10px]">
-                        {quoteLabels[p.quote_id] || p.quote_id || '—'}
-                      </td>
-                      <td className="max-w-[6rem] truncate px-2 py-1 font-mono text-[10px]">
-                        {p.driver_id || did}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {hasTrail ? (
-            <p className="mt-2 text-[10px] text-slate-500">
-              First point {formatDateTimeUK(filteredPoints[0].recorded_at)} · Last{' '}
-              {formatDateTimeUK(filteredPoints[filteredPoints.length - 1].recorded_at)}
-            </p>
-          ) : null}
         </>
       ) : null}
     </div>

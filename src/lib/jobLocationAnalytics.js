@@ -367,6 +367,145 @@ export function resolveGpsStageBounds(historyRows = []) {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Per-job GPS history window: (acceptance or Start) minus 24 hours → job completion.
+ * Includes pre-job movement so route-to-job deviations are visible.
+ *
+ * @param {Record<string, unknown> | null | undefined} quote
+ * @param {Array<Record<string, unknown>>} [statusHistory]
+ * @param {{ completedAt?: string }} [opts]
+ */
+export function resolveJobGpsHistoryWindow(quote, statusHistory = [], opts = {}) {
+  const bounds = resolveGpsStageBounds(statusHistory)
+  const assignedAt = String(quote?.assigned_at || '').trim()
+  const completedAt = String(
+    opts.completedAt || quote?.completed_at || bounds.deliveryEnd || '',
+  ).trim()
+  const startEvent = bounds.journeyStart || assignedAt
+  let startMs = startEvent ? new Date(startEvent).getTime() : NaN
+  if (Number.isFinite(startMs)) startMs -= DAY_MS
+  let endMs = completedAt ? new Date(completedAt).getTime() : NaN
+  if (!Number.isFinite(endMs)) endMs = Date.now()
+
+  return {
+    startIso: Number.isFinite(startMs) ? new Date(startMs).toISOString() : null,
+    endIso: Number.isFinite(endMs) ? new Date(endMs).toISOString() : null,
+    startEvent: startEvent || null,
+    journeyStart: bounds.journeyStart || null,
+    assignedAt: assignedAt || null,
+    completedAt: completedAt || null,
+    bounds,
+  }
+}
+
+/**
+ * @param {Array<{ recorded_at: string }>} points
+ * @param {{ startIso?: string | null, endIso?: string | null }} window
+ */
+export function filterGpsPointsByHistoryWindow(points, window) {
+  const ordered = orderGpsPointsByTime(points)
+  if (!window?.startIso && !window?.endIso) return ordered
+  const startMs = window.startIso ? new Date(window.startIso).getTime() : null
+  const endMs = window.endIso ? new Date(window.endIso).getTime() : null
+  return ordered.filter((p) => {
+    const t = new Date(p.recorded_at).getTime()
+    if (!Number.isFinite(t)) return false
+    if (startMs != null && Number.isFinite(startMs) && t < startMs) return false
+    if (endMs != null && Number.isFinite(endMs) && t > endMs) return false
+    return true
+  })
+}
+
+/**
+ * UK (Europe/London) date / hour / minute / second parts for export rows.
+ * @param {string | null | undefined} iso
+ */
+export function gpsExportTimestampParts(iso) {
+  const empty = { date: '', hour: '', minute: '', second: '', recorded_at: iso ? String(iso) : '' }
+  if (!iso) return empty
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return empty
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
+  /** @type {Record<string, string>} */
+  const parts = {}
+  for (const p of fmt.formatToParts(d)) {
+    if (p.type !== 'literal') parts[p.type] = p.value
+  }
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    hour: parts.hour || '',
+    minute: parts.minute || '',
+    second: parts.second || '',
+    recorded_at: String(iso),
+  }
+}
+
+/**
+ * Value for <input type="datetime-local"> in Europe/London (minute precision).
+ * @param {string | null | undefined} iso
+ */
+export function toDatetimeLocalValue(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const parts = gpsExportTimestampParts(iso)
+  if (!parts.date || !parts.hour) return ''
+  return `${parts.date}T${parts.hour}:${parts.minute}`
+}
+
+/**
+ * Parse datetime-local (Europe/London wall clock) back to ISO UTC.
+ * @param {string} localValue
+ */
+export function fromDatetimeLocalValue(localValue) {
+  const s = String(localValue || '').trim()
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  const h = Number(m[4])
+  const mi = Number(m[5])
+  let t = Date.UTC(y, mo - 1, d, h, mi, 0)
+  for (let i = 0; i < 5; i += 1) {
+    const parts = gpsExportTimestampParts(new Date(t).toISOString())
+    const [py, pmo, pd] = String(parts.date || '')
+      .split('-')
+      .map(Number)
+    const ph = Number(parts.hour)
+    const pmi = Number(parts.minute)
+    if (!py || !Number.isFinite(ph)) break
+    const deltaMin =
+      (((y - py) * 12 + (mo - pmo)) * 31 + (d - pd)) * 24 * 60 + (h - ph) * 60 + (mi - pmi)
+    if (deltaMin === 0) break
+    t += deltaMin * 60 * 1000
+  }
+  return new Date(t).toISOString()
+}
+
+/**
+ * @param {string | null | undefined} startIso
+ * @param {string | null | undefined} endIso
+ */
+export function formatExportRangeSlug(startIso, endIso) {
+  const a = gpsExportTimestampParts(startIso)
+  const b = gpsExportTimestampParts(endIso)
+  const left = a.date && a.hour ? `${a.date}_${a.hour}${a.minute}` : 'start'
+  const right = b.date && b.hour ? `${b.date}_${b.hour}${b.minute}` : 'end'
+  return `${left}_to_${right}`
+}
+
 /**
  * @param {Array<{ recorded_at: string }>} points
  * @param {'all' | 'collection' | 'delivery' | 'pre_job'} stage
@@ -446,43 +585,79 @@ export function analyzeGpsStageIndicators(points, pickup, delivery, bounds, opts
 
 /**
  * @param {Array<Record<string, unknown>>} points
+ * @param {{
+ *   driverName?: string,
+ *   exportRangeStart?: string | null,
+ *   exportRangeEnd?: string | null,
+ * }} [opts]
  */
-export function buildGpsPointsGeoJson(points) {
+export function buildGpsPointsGeoJson(points, opts = {}) {
+  const driverName = String(opts.driverName || '').trim()
+  const rangeStart = opts.exportRangeStart ? String(opts.exportRangeStart) : null
+  const rangeEnd = opts.exportRangeEnd ? String(opts.exportRangeEnd) : null
   return {
     type: 'FeatureCollection',
-    features: (points || []).map((p, i) => ({
-      type: 'Feature',
-      properties: {
-        index: i + 1,
-        recorded_at: p.recorded_at,
-        accuracy_m: p.accuracy ?? null,
-        booking_id: p.quote_id || null,
-        driver_id: p.driver_id || null,
-        status: p.status ?? null,
-        speed: p.speed ?? null,
-        heading: p.heading ?? null,
-        id: p.id || null,
-      },
-      geometry: {
-        type: 'Point',
-        coordinates: [Number(p.lng), Number(p.lat)],
-      },
-    })),
+    properties: {
+      export_range_start: rangeStart,
+      export_range_end: rangeEnd,
+      export_range_slug: formatExportRangeSlug(rangeStart, rangeEnd),
+      driver_name: driverName || null,
+      point_count: (points || []).length,
+    },
+    features: (points || []).map((p, i) => {
+      const ts = gpsExportTimestampParts(/** @type {string} */ (p.recorded_at))
+      return {
+        type: 'Feature',
+        properties: {
+          index: i + 1,
+          recorded_at: ts.recorded_at,
+          date: ts.date,
+          hour: ts.hour,
+          minute: ts.minute,
+          second: ts.second,
+          accuracy_m: p.accuracy ?? null,
+          booking_id: p.quote_id || null,
+          driver_id: p.driver_id || null,
+          driver_name: driverName || null,
+          status: p.status ?? null,
+          speed: p.speed ?? null,
+          heading: p.heading ?? null,
+          id: p.id || null,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [Number(p.lng), Number(p.lat)],
+        },
+      }
+    }),
   }
 }
 
 /**
  * @param {Array<Record<string, unknown>>} points
+ * @param {{
+ *   driverName?: string,
+ *   exportRangeStart?: string | null,
+ *   exportRangeEnd?: string | null,
+ * }} [opts]
  */
-export function buildGpsPointsCsv(points) {
+export function buildGpsPointsCsv(points, opts = {}) {
+  const driverName = String(opts.driverName || '').trim()
+  const rangeStart = opts.exportRangeStart ? String(opts.exportRangeStart) : ''
+  const rangeEnd = opts.exportRangeEnd ? String(opts.exportRangeEnd) : ''
   const header = [
     'index',
     'latitude',
     'longitude',
     'recorded_at',
+    'date',
+    'hour',
+    'minute',
+    'second',
     'accuracy_m',
     'booking_id',
     'driver_id',
+    'driver_name',
     'status',
     'speed',
     'heading',
@@ -492,17 +667,29 @@ export function buildGpsPointsCsv(points) {
     const s = v == null ? '' : String(v)
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
-  const lines = [header.join(',')]
+  const lines = []
+  if (rangeStart || rangeEnd) {
+    lines.push(
+      `# export_range_start=${rangeStart}; export_range_end=${rangeEnd}; export_range_slug=${formatExportRangeSlug(rangeStart, rangeEnd)}`,
+    )
+  }
+  lines.push(header.join(','))
   ;(points || []).forEach((p, i) => {
+    const ts = gpsExportTimestampParts(/** @type {string} */ (p.recorded_at))
     lines.push(
       [
         i + 1,
         p.lat,
         p.lng,
-        p.recorded_at,
+        ts.recorded_at,
+        ts.date,
+        ts.hour,
+        ts.minute,
+        ts.second,
         p.accuracy ?? '',
         p.quote_id || '',
         p.driver_id || '',
+        driverName,
         p.status ?? '',
         p.speed ?? '',
         p.heading ?? '',
