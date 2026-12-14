@@ -12,15 +12,14 @@ import { buildQuoteEngineInput } from '../../lib/buildQuoteEngineInput'
 import { getQuoteCrewRestrictions } from '../../lib/crewPricingRules'
 import {
   adminPhoneBookingErrorsByField,
-  collectAdminPhoneBookingFieldErrors,
   resolveAdminPhoneBookingFinalPrice,
 } from '../../lib/adminPhoneBooking'
-import { isMoveDateOnOrAfterToday } from '../../lib/moveDateLocal'
 import {
   HALF_HOUR_SLOTS_TO_20,
   halfHourSlotsAfter,
 } from '../../lib/arrivalTimeSlots'
 import {
+  collectEditBookingFieldErrors,
   computeAdminEditBookingChanges,
   fetchBookingForAdminEdit,
   sendBookingUpdatedCustomerEmail,
@@ -60,21 +59,6 @@ function AdminSection({ title, description, children }) {
       </div>
       {children}
     </section>
-  )
-}
-
-function collectEditBookingFieldErrors(wizard, baselineWizard) {
-  return collectAdminPhoneBookingFieldErrors(wizard, { requireAddressConfirmation: false }).filter(
-    (e) => {
-      if (e.field !== 'moveDate') return true
-      if (!wizard.moveDate) return true
-      const baselineDate = String(baselineWizard?.moveDate || '').trim()
-      const currentDate = String(wizard.moveDate || '').trim()
-      if (baselineDate && currentDate === baselineDate && !isMoveDateOnOrAfterToday(currentDate)) {
-        return false
-      }
-      return true
-    },
   )
 }
 

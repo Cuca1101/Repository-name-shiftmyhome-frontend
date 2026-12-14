@@ -23,9 +23,12 @@ import { hydrateWizardFromDraft } from './quoteDraftStorage'
 import { resolveChargeableTotal } from './adminAgreedPrice'
 import {
   adminPhoneBookingFormStateFromQuoteRow,
+  collectAdminPhoneBookingFieldErrors,
   readPhoneBookingAttribution,
   resolveAdminPhoneBookingFinalPrice,
 } from './adminPhoneBooking'
+import { isWizardArrivalValid } from './arrivalWizardValidation'
+import { isMoveDateOnOrAfterToday } from './moveDateLocal'
 import { quoteIsAdminPhoneBooking } from './adminJobListRules'
 import { buildPhoneBookingAttribution } from './phoneBookingAttribution'
 import { phoneQuoteFinalTotal } from './phoneQuotePaymentRules'
@@ -153,7 +156,9 @@ function hydrateArrivalFromQuoteRow(row, wizard) {
   const arrivalType = String(row.arrival_type || '').trim()
   const arrivalTime = String(row.arrival_time || '').trim()
 
-  if (wizard.arrivalWindow) return wizard
+  // Incomplete snapshot values like flex_window with empty times used to skip
+  // quote columns and then fail Review/Save on Available Jobs edits.
+  if (isWizardArrivalValid(wizard)) return wizard
 
   const next = { ...wizard }
   if (arrivalType === 'exact' || /^exact/i.test(aw) || /\(Exact time\)/i.test(aw)) {
@@ -408,6 +413,54 @@ export function adminEditBookingFormStateFromQuoteRow(row) {
 }
 
 /**
+ * Same required fields as a new phone booking, except incomplete values that were
+ * already on the booking (baseline) must not block unrelated Available Jobs edits.
+ * @param {Record<string, unknown>} wizard
+ * @param {Record<string, unknown> | null | undefined} baselineWizard
+ */
+export function collectEditBookingFieldErrors(wizard, baselineWizard) {
+  return collectAdminPhoneBookingFieldErrors(wizard, { requireAddressConfirmation: false }).filter(
+    (e) => {
+      if (e.field === 'moveDate') {
+        if (!wizard?.moveDate) return true
+        const baselineDate = String(baselineWizard?.moveDate || '').trim()
+        const currentDate = String(wizard.moveDate || '').trim()
+        if (baselineDate && currentDate === baselineDate && !isMoveDateOnOrAfterToday(currentDate)) {
+          return false
+        }
+        return true
+      }
+
+      if (!baselineWizard) return true
+      if (e.field === 'pickupFloor' || e.field === 'deliveryFloor') {
+        const current = wizard?.[e.field]
+        const baseline = baselineWizard?.[e.field]
+        if (current == null && baseline == null) return false
+        if (current == null || baseline == null) return true
+        return Number(current) !== Number(baseline)
+      }
+      if (e.field === 'distanceMiles') {
+        const current = Number(wizard?.distanceMiles) || 0
+        const baseline = Number(baselineWizard?.distanceMiles) || 0
+        if (!(current > 0) && !(baseline > 0)) return false
+        return Math.abs(current - baseline) >= 0.009
+      }
+      if (e.field === 'arrivalWindow') {
+        const sameArrival =
+          String(wizard?.arrivalWindow || '') === String(baselineWizard?.arrivalWindow || '') &&
+          String(wizard?.exactArrivalTime || '') === String(baselineWizard?.exactArrivalTime || '') &&
+          String(wizard?.flexibleArrivalFrom || '') ===
+            String(baselineWizard?.flexibleArrivalFrom || '') &&
+          String(wizard?.flexibleArrivalUntil || '') ===
+            String(baselineWizard?.flexibleArrivalUntil || '')
+        return !sameArrival
+      }
+      return true
+    },
+  )
+}
+
+/**
  * @param {string} quoteId
  */
 export async function fetchBookingForAdminEdit(quoteId) {
@@ -503,9 +556,20 @@ export function buildAdminEditBookingPatch({
     arrival_time: getWizardArrivalTimePayload(wizard),
   })
 
+  const arrivalSummary = formatWizardArrivalSummary(wizard)
+  const arrivalLooksEmpty = !arrivalSummary || arrivalSummary === '—'
+  const existingDistance = Number(existing.distance_miles)
+  const wizardDistance = Number(wizard.distanceMiles)
   const extras = {
-    arrival_window: formatWizardArrivalSummary(wizard),
-    distance_miles: Number(wizard.distanceMiles) || 0,
+    arrival_window: arrivalLooksEmpty
+      ? String(existing.arrival_window || '').trim() || arrivalSummary
+      : arrivalSummary,
+    distance_miles:
+      Number.isFinite(wizardDistance) && wizardDistance > 0
+        ? wizardDistance
+        : Number.isFinite(existingDistance) && existingDistance > 0
+          ? existingDistance
+          : 0,
     crew_size: Number(wizard.crewSize) || null,
     vehicle_size: wizard.vehicleSize ? String(wizard.vehicleSize) : null,
   }
@@ -636,6 +700,7 @@ export function buildAdminEditBookingPatch({
     pricing: formatQuoteBreakdownLines(breakdown),
   })
 
+  const arrivalTimePayload = getWizardArrivalTimePayload(wizard)
   // Preserve payment truth, booking reference, source, and workflow.
   return {
     full_name: built.full_name,
@@ -646,10 +711,12 @@ export function buildAdminEditBookingPatch({
     pickup_address: built.pickup_address,
     delivery_address: built.delivery_address,
     move_date: built.move_date,
-    arrival_window: built.arrival_window,
-    arrival_type: built.arrival_type,
-    arrival_time: built.arrival_time,
-    distance_miles: built.distance_miles,
+    arrival_window: extras.arrival_window || existing.arrival_window || built.arrival_window,
+    arrival_type: arrivalTimePayload
+      ? built.arrival_type
+      : existing.arrival_type || built.arrival_type,
+    arrival_time: arrivalTimePayload || existing.arrival_time || built.arrival_time,
+    distance_miles: extras.distance_miles,
     crew_size: built.crew_size,
     vehicle_size: built.vehicle_size,
     details: built.details,
